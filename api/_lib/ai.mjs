@@ -35,6 +35,8 @@ ${CATEGORIES.map((c) => `- ${c.key}: ${c.label}`).join("\n")}
 - ตัวเลขที่เขียนเป็นคำให้แปลงเป็นตัวเลข เช่น "พันสอง" = 1200
 - ถ้าไม่แน่ใจหมวด ให้ใส่ category เป็น null
 - ถ้าข้อความไม่ใช่รายการเงิน ให้คืน items เป็น []
+- วันที่แบบ 5/11 คือ วัน/เดือน (day/month) ไม่ใช่ เดือน/วัน
+- ปีพุทธศักราช (เลขปีมากกว่า 2400) ให้ลบ 543 เป็นปี ค.ศ.
 - date ใส่เฉพาะเมื่อข้อความระบุวัน (รูปแบบ YYYY-MM-DD) ถ้าไม่ระบุให้เป็น null`;
 
 // ตรวจผลจาก AI: คืน null ถ้ารูปทรงผิด, ทิ้งรายการที่ใช้ไม่ได้
@@ -60,7 +62,7 @@ function validDate(date, today) {
 }
 
 // คืนฟังก์ชัน (text, today) => ผลลัพธ์ | null — ไม่ throw และไม่ log ข้อความผู้ใช้
-export function createAiParser({ apiKey, model, fetchImpl = fetch, timeoutMs = 8000 }) {
+export function createAiParser({ apiKey, model, fetchImpl = fetch, timeoutMs = 8000, log = console.warn }) {
     return async (text, today) => {
         try {
             const res = await fetchImpl(GEMINI_URL(model), {
@@ -73,12 +75,16 @@ export function createAiParser({ apiKey, model, fetchImpl = fetch, timeoutMs = 8
                 }),
                 signal: AbortSignal.timeout(timeoutMs),
             });
-            if (!res.ok) return null;
+            if (!res.ok) {
+                log("gemini http", res.status); // log เฉพาะสถานะ ไม่ log ข้อความ/ผลลัพธ์
+                return null;
+            }
             const data = await res.json();
             const out = data?.candidates?.[0]?.content?.parts?.[0]?.text;
             if (typeof out !== "string") return null;
             return validateAiResult(JSON.parse(out), today);
-        } catch {
+        } catch (err) {
+            log("gemini error", err?.name);
             return null;
         }
     };

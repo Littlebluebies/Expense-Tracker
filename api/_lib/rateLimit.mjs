@@ -1,4 +1,4 @@
-// lineUsage/{uid} = { day, dayCount, minute, minuteCount, warnedDay, warnedMinute, limitPerDay?, limitPerMinute? }
+// lineUsage/{uid} = { day, dayCount, minute, minuteCount, warnedDay, warnedMinute, aiDay, aiCount, limitPerDay?, limitPerMinute?, aiLimitPerDay? }
 // เกินเกณฑ์ -> เตือนครั้งเดียวต่อช่วง แล้วเงียบ (ไม่ตอบ ไม่เขียน)
 // next = null แปลว่าไม่ต้องเขียนอะไรกลับ
 export function decideQuota(usage, { today, minute, limits }) {

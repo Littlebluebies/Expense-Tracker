@@ -57,7 +57,7 @@ test("ignored tail calls AI and replaces the rule result", async () => {
 test("AI null or empty falls back to the rule result", async () => {
     for (const result of [null, { date: null, items: [] }]) {
         const store = linkedStore();
-        await run(store, text("ค่าข้าว 50 ครับ"), fakeAi(result));
+        await run(store, text("ค่าข้าว 50 หารกัน"), fakeAi(result));
         const d = onlyDraft(store);
         assert.equal(d.items[0].amount, 50);
         assert.equal("source" in d, false);
@@ -67,7 +67,7 @@ test("AI null or empty falls back to the rule result", async () => {
 test("AI quota exhausted: AI is not called and rules are used", async () => {
     const store = linkedStore();
     const ai = fakeAi(BILL);
-    const msgs = await run(store, text("ค่าข้าว 50 ครับ"), ai, { ...LIMITS, aiPerDay: 0 });
+    const msgs = await run(store, text("ค่าข้าว 50 หารกัน"), ai, { ...LIMITS, aiPerDay: 0 });
     assert.equal(ai.calls, 0);
     assert.equal(onlyDraft(store).items[0].amount, 50);
     assert.ok(msgs.length > 0);
@@ -94,4 +94,49 @@ test("redelivered event with the same message id creates no second draft", async
     assert.ok((await run(store, text("จ่ายค่าไฟไปพันสอง", "m9"), ai)).length > 0);
     assert.deepEqual(await run(store, text("จ่ายค่าไฟไปพันสอง", "m9"), ai), []);
     assert.equal(store.drafts.size, 1);
+});
+
+test("rule date is kept when AI is used; rule date wins over a different AI date", async () => {
+    for (const aiDate of [null, "2026-10-01"]) {
+        const store = linkedStore();
+        const ai = fakeAi({ date: aiDate, items: [{ note: "ค่าแท็กซี่", amount: 60, type: "expense", category: "transport" }] });
+        const msgs = await run(store, text("เมื่อวาน ค่าแท็กซี่ 120 แบ่งกัน 2 คน"), ai);
+        assert.equal(ai.calls, 1);
+        assert.match(str(msgs), /บันทึกแล้ว/);
+        const tx = [...store.txs.values()][0];
+        assert.equal(tx.amount, 60);
+        assert.equal(tx.date.toISOString().slice(0, 10), "2026-10-13");
+    }
+});
+
+test("polite-only or emoji-only tail does not call AI", async () => {
+    for (const t of ["ค่าข้าว 50 ครับ", "ชาบู 300 นะคะ", "ค่าข้าว 50 😋"]) {
+        const store = linkedStore();
+        const ai = fakeAi(BILL);
+        await run(store, text(t), ai);
+        assert.equal(ai.calls, 0, t);
+        assert.equal(store.aiQuotaCalls, 0, t);
+        assert.equal(onlyDraft(store).items[0].amount, t.includes("ชาบู") ? 300 : 50);
+    }
+});
+
+test("personal category wins over AI category", async () => {
+    const store = createFakeStore({ links: ANN, words: { u1: { ชาบู: "entertainment" } } });
+    const ai = fakeAi({ date: "2026-10-14", items: [{ note: "ชาบู", amount: 300, type: "expense", category: "food" }] });
+    await run(store, text("ชาบู 1200 หารกัน"), ai);
+    const tx = [...store.txs.values()][0];
+    assert.equal(tx.category, "entertainment");
+    assert.equal(tx.type, "expense");
+});
+
+test("quota store error falls back to rules", async () => {
+    const store = linkedStore();
+    store.consumeAiQuota = async () => {
+        throw new Error("boom");
+    };
+    const ai = fakeAi(BILL);
+    const msgs = await run(store, text("ค่าข้าว 50 หารกัน"), ai);
+    assert.equal(ai.calls, 0);
+    assert.equal(onlyDraft(store).items[0].amount, 50);
+    assert.ok(msgs.length > 0);
 });

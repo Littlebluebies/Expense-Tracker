@@ -8,12 +8,14 @@ const gemini = (obj) => ({ body: { candidates: [{ content: { parts: [{ text: JSO
 
 test("splits the bill and returns the user's share", async () => {
     const f = fakeFetch({ [GEMINI_URL("m")]: gemini({ date: null, items: [{ note: "ชาบู (หาร 4)", amount: 300, type: "expense", category: "food" }] }) });
-    const ai = createAiParser({ apiKey: "k", model: "m", fetchImpl: f });
+    const ai = createAiParser({ apiKey: "k", model: "m", fetchImpl: f, log: () => {} });
     assert.deepEqual(await ai("ชาบู 4 คน 1200 หารกัน", TODAY), { date: null, items: [{ note: "ชาบู (หาร 4)", amount: 300, type: "expense", category: "food" }] });
     assert.equal(f.calls[0].init.headers["x-goog-api-key"], "k");
     assert.equal(f.calls[0].init.method, "POST");
     assert.match(f.calls[0].body, /2026-12-01/);
     const sent = JSON.parse(f.calls[0].body);
+    assert.match(sent.systemInstruction.parts[0].text, /5\/11 คือ วัน\/เดือน \(day\/month\)/);
+    assert.match(sent.systemInstruction.parts[0].text, /ลบ 543/);
     assert.equal(sent.generationConfig.responseMimeType, "application/json");
     assert.equal(sent.contents[0].parts[0].text, "ชาบู 4 คน 1200 หารกัน");
 });
@@ -25,14 +27,14 @@ test("returns null on HTTP error, bad JSON, and empty candidates", async () => {
         { body: {} },
     ];
     for (const route of cases) {
-        const ai = createAiParser({ apiKey: "k", model: "m", fetchImpl: fakeFetch({ [GEMINI_URL("m")]: route }) });
+        const ai = createAiParser({ apiKey: "k", model: "m", fetchImpl: fakeFetch({ [GEMINI_URL("m")]: route }), log: () => {} });
         assert.equal(await ai("x", TODAY), null);
     }
 });
 
 test("returns null when the request times out", async () => {
     const fetchImpl = async () => { throw new DOMException("timeout", "TimeoutError"); };
-    const ai = createAiParser({ apiKey: "k", model: "m", fetchImpl });
+    const ai = createAiParser({ apiKey: "k", model: "m", fetchImpl, log: () => {} });
     assert.equal(await ai("x", TODAY), null);
 });
 
@@ -85,4 +87,14 @@ test("validateAiResult rounds amounts to 2 decimals and drops ones that round to
         { note: "จิ๋ว", amount: 0.001, type: "expense", category: null },
     ] }, TODAY);
     assert.deepEqual(r.items, [{ note: "หาร 3", amount: 333.33, type: "expense", category: null }]);
+});
+
+test("logs only status or error name, never text", async () => {
+    const logs = [];
+    const log = (...a) => logs.push(a);
+    const ai500 = createAiParser({ apiKey: "k", model: "m", fetchImpl: fakeFetch({ [GEMINI_URL("m")]: { status: 500, body: "secret" } }), log });
+    await ai500("ลับ", TODAY);
+    const aiErr = createAiParser({ apiKey: "k", model: "m", fetchImpl: async () => { throw new DOMException("ลับ", "TimeoutError"); }, log });
+    await aiErr("ลับ", TODAY);
+    assert.deepEqual(logs, [["gemini http", 500], ["gemini error", "TimeoutError"]]);
 });

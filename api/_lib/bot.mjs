@@ -1,4 +1,4 @@
-import { learnKey, parseMessage } from "./parse.mjs";
+import { learnKey, matchCategory, parseMessage } from "./parse.mjs";
 import { decodePostback } from "./postback.mjs";
 import { isCategory, typeOf } from "./categories.mjs";
 import { addDays, bangkokYmd, isValidYmd, minuteIndex, monthBounds, monthKey, noonBangkok } from "./thaiDate.mjs";
@@ -12,9 +12,12 @@ export const MAX_WORDS = 500;
 const SUMMARY_WORDS = new Set(["สรุป", "เดือนนี้", "สรุปเดือนนี้"]);
 const HELP_WORDS = new Set(["วิธีใช้", "help"]);
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
+// ท้ายข้อความที่เป็นแค่คำลงท้าย เครื่องหมาย หรืออีโมจิ ไม่ต้องส่งให้ AI
+const POLITE = /ครับ|คับ|ค่ะ|คะ|ค่า|นะ|จ้า|จ้ะ|จ๊ะ|ฮะ|เลย|น้า|[\s\p{P}\p{S}\p{Extended_Pictographic}\u200d\ufe0f]/gu;
+const politeOnly = (tail) => !tail || tail.replace(POLITE, "") === "";
 
 // event หนึ่งตัวจาก webhook -> ข้อความที่จะตอบ ([] = ไม่ตอบ)
-// deps = { store, now, limits, webUrl } (store ดู interface ใน testing/fakes.mjs และ store.mjs)
+// deps = { store, now, limits, webUrl, ai } (store ดู interface ใน testing/fakes.mjs และ store.mjs)
 export async function handleEvent(event, deps) {
     const { store, now, limits, webUrl } = deps;
     // ตอบเฉพาะแชท 1:1 ในกลุ่ม/ห้อง ข้อความตอบกลับ (รายการ ยอดสรุป) จะโผล่ให้สมาชิกทุกคนเห็น
@@ -48,16 +51,28 @@ async function onText(event, ctx) {
     if (SUMMARY_WORDS.has(text)) return [await monthSummary(ctx)];
     if (HELP_WORDS.has(text.toLowerCase())) return [helpMessage()];
 
-    let parsed = parseMessage(text, { personal: await store.getWords(uid), today });
+    const personal = await store.getWords(uid);
+    let parsed = parseMessage(text, { personal, today });
     if (parsed.error) return [textMessage(errorText(parsed.error))];
     // กฎไม่แน่ใจ (ไม่เจอยอด หรือมีท้ายข้อความที่ข้าม) -> ให้ AI อ่านแทน ถ้ายังมีโควตา
     let source = null;
-    const needsAi = ai && (parsed.items.length === 0 || parsed.ignored);
-    if (needsAi && (await store.consumeAiQuota(uid, { today, limit: limits.aiPerDay }))) {
-        const r = await ai(text, today);
-        if (r && r.items.length) {
-            parsed = { date: r.date, items: r.items, ignored: null };
-            source = "ai";
+    const needsAi = ai && (parsed.items.length === 0 || !politeOnly(parsed.ignored));
+    if (needsAi) {
+        try {
+            if (await store.consumeAiQuota(uid, { today, limit: limits.aiPerDay })) {
+                const r = await ai(text, today);
+                if (r && r.items.length) {
+                    // วันที่นำหน้าที่กฎอ่านได้ชนะ AI; พจนานุกรมส่วนตัวชนะหมวดจาก AI
+                    const items = r.items.map((it) => {
+                        const m = matchCategory(it.note, personal);
+                        return m.source === "personal" ? { ...it, category: m.category, type: typeOf(m.category) } : it;
+                    });
+                    parsed = { date: parsed.date ?? r.date, items, ignored: null };
+                    source = "ai";
+                }
+            }
+        } catch {
+            // โควตา/AI พัง -> ใช้ผลจากกฎต่อ (ไม่ log ข้อความผู้ใช้)
         }
     }
     if (parsed.items.length === 0) return [helpMessage(MSG.noAmount)];
