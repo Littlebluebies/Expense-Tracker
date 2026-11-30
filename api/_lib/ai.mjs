@@ -43,8 +43,9 @@ export function validateAiResult(raw, today) {
     const items = [];
     for (const it of raw.items) {
         if (!it || typeof it !== "object") continue;
-        const { amount } = it;
-        if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0 || amount > MAX_AMOUNT) continue;
+        if (typeof it.amount !== "number" || !Number.isFinite(it.amount) || it.amount <= 0 || it.amount > MAX_AMOUNT) continue;
+        const amount = Math.round(it.amount * 100) / 100; // ปัดทศนิยม 2 ตำแหน่งเหมือน rule parser
+        if (amount <= 0) continue;
         const category = isCategory(it.category) ? it.category : null;
         const type = category ? typeOf(category) : it.type === "income" ? "income" : "expense";
         items.push({ note: String(it.note ?? "").trim().slice(0, MAX_NOTE), amount, type, category });

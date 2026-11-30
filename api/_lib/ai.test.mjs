@@ -78,3 +78,11 @@ test("validateAiResult nulls malformed or impossible dates and keeps today", () 
     for (const date of ["2026-02-30", "26-12-01", "tomorrow", 20261201]) assert.equal(validateAiResult({ date, items: [] }, TODAY).date, null);
     assert.deepEqual(validateAiResult({ date: TODAY, items: [] }, TODAY), { date: TODAY, items: [] });
 });
+
+test("validateAiResult rounds amounts to 2 decimals and drops ones that round to zero", () => {
+    const r = validateAiResult({ date: null, items: [
+        { note: "หาร 3", amount: 1000 / 3, type: "expense", category: null },
+        { note: "จิ๋ว", amount: 0.001, type: "expense", category: null },
+    ] }, TODAY);
+    assert.deepEqual(r.items, [{ note: "หาร 3", amount: 333.33, type: "expense", category: null }]);
+});
