@@ -43,13 +43,23 @@ export async function handleEvent(event, deps) {
 // ---------- ข้อความ ----------
 
 async function onText(event, ctx) {
-    const { store, uid, today, now } = ctx;
+    const { store, uid, today, now, ai, limits } = ctx;
     const text = event.message.text.trim();
     if (SUMMARY_WORDS.has(text)) return [await monthSummary(ctx)];
     if (HELP_WORDS.has(text.toLowerCase())) return [helpMessage()];
 
-    const parsed = parseMessage(text, { personal: await store.getWords(uid), today });
+    let parsed = parseMessage(text, { personal: await store.getWords(uid), today });
     if (parsed.error) return [textMessage(errorText(parsed.error))];
+    // กฎไม่แน่ใจ (ไม่เจอยอด หรือมีท้ายข้อความที่ข้าม) -> ให้ AI อ่านแทน ถ้ายังมีโควตา
+    let source = null;
+    const needsAi = ai && (parsed.items.length === 0 || parsed.ignored);
+    if (needsAi && (await store.consumeAiQuota(uid, { today, limit: limits.aiPerDay }))) {
+        const r = await ai(text, today);
+        if (r && r.items.length) {
+            parsed = { date: r.date, items: r.items, ignored: null };
+            source = "ai";
+        }
+    }
     if (parsed.items.length === 0) return [helpMessage(MSG.noAmount)];
 
     await store.deleteExpiredDrafts(uid, now);
@@ -63,6 +73,7 @@ async function onText(event, ctx) {
         createdAt: now,
         expiresAt: new Date(now.getTime() + DRAFT_TTL_MS),
         version: 0,
+        ...(source && { source }),
     };
     if (!(await store.createDraft(id, draft))) return [];
     if (!parsed.date) return [dateCard(id, draft, today)];
