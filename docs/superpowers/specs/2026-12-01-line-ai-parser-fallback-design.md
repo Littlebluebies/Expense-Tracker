@@ -70,7 +70,7 @@ prompt ส่ง: วันนี้ (เวลาไทย), รายชื่
 
 ## 7. โครงสร้างโค้ด
 
-- ใหม่ `api/_lib/ai.mjs`: `aiParse(text, { today, apiKey, model, fetchImpl })` สำหรับเรียก Gemini, `validateAiResult(raw, today)` สำหรับตรวจผล และฟังก์ชันตัดสินโควตา AI แบบ pure
+- ใหม่ `api/_lib/ai.mjs`: `aiParse(text, { today, apiKey, model, fetchImpl })` สำหรับเรียก Gemini, `validateAiResult(raw, today)` สำหรับตรวจผล (ฟังก์ชันตัดสินโควตา AI แบบ pure อยู่ใน `rateLimit.mjs` คู่กับ `decideQuota`)
 - `bot.mjs`: รับ `deps.ai` (ฟังก์ชัน `(text, today) => ผลที่ตรวจแล้ว | null`) ถ้าไม่มี `deps.ai` บอททำงานเหมือนเดิมทุกอย่าง ซึ่งช่วยให้เทสต์เดิมไม่ต้องแก้
 - `store.mjs` และ `testing/fakes.mjs`: เพิ่ม `consumeAiQuota(uid, ctx)`
 - `webhookRoute.mjs`, `api/line/webhook.mjs`, `config.mjs`: ส่ง `GEMINI_API_KEY` และ `GEMINI_MODEL` เข้าไป ถ้าไม่ได้ตั้ง `GEMINI_API_KEY` ไว้ ให้ปิด AI (ไม่ throw)
