@@ -85,3 +85,25 @@ test("a body that is not JSON gets 400", async () => {
     const res = await handler(createFakeStore(), fakeFetch({}))(request("not json"));
     assert.equal(res.status, 400);
 });
+
+test("an injected ai parser is passed through to the bot and used for text the rules cannot read", async () => {
+    const store = createFakeStore({ links: { U1: { userId: "u1" } } });
+    const f = fakeFetch({ [REPLY]: { body: {} } });
+    let calls = 0;
+    const ai = async () => {
+        calls += 1;
+        return null;
+    };
+    const h = createWebhookHandler({
+        channelSecret: SECRET,
+        accessToken: "tok",
+        store,
+        limits: { perMinute: 20, perDay: 300, aiPerDay: 20 },
+        ai,
+        fetchImpl: f,
+        clock: () => NOW,
+    });
+    const res = await h(request(JSON.stringify({ events: [textEvent("U1", "จ่ายค่าไฟไปพันสอง")] })));
+    assert.equal(res.status, 200);
+    assert.equal(calls, 1);
+});

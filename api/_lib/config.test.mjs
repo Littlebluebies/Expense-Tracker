@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readLimits } from "./config.mjs";
+import { readLimits, config } from "./config.mjs";
 
 test("readLimits defaults to 20 per minute and 300 per day", () => {
     assert.deepEqual(readLimits({}), { perMinute: 20, perDay: 300, aiPerDay: 20 });
@@ -15,4 +15,19 @@ test("readLimits reads the AI daily limit", () => {
     assert.equal(readLimits({}).aiPerDay, 20);
     assert.equal(readLimits({ LINE_AI_LIMIT_PER_DAY: "5" }).aiPerDay, 5);
     assert.equal(readLimits({ LINE_AI_LIMIT_PER_DAY: "0" }).aiPerDay, 0);
+});
+
+test("config.gemini returns a null key without throwing and the default model", () => {
+    const saved = { k: process.env.GEMINI_API_KEY, m: process.env.GEMINI_MODEL };
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_MODEL;
+    try {
+        assert.deepEqual(config.gemini(), { apiKey: null, model: "gemini-3.5-flash-lite" });
+        process.env.GEMINI_API_KEY = "k";
+        process.env.GEMINI_MODEL = "m";
+        assert.deepEqual(config.gemini(), { apiKey: "k", model: "m" });
+    } finally {
+        if (saved.k === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = saved.k;
+        if (saved.m === undefined) delete process.env.GEMINI_MODEL; else process.env.GEMINI_MODEL = saved.m;
+    }
 });
