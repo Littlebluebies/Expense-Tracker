@@ -23,3 +23,17 @@ export function decideQuota(usage, { today, minute, limits }) {
     next.minuteCount += 1;
     return { decision: "ok", next };
 }
+
+// โควตาเรียก AI ต่อวัน: ใช้ field aiDay/aiCount ในเอกสารเดียวกับ decideQuota (ไม่แตะ counter ของแชต)
+// aiLimitPerDay ในเอกสารชนะ limit; ค่าที่ไม่ใช่จำนวนเต็มไม่ติดลบ -> ถือเป็น 0 (ปิด AI)
+// next = null แปลว่าปฏิเสธและไม่ต้องเขียนอะไรกลับ
+export function decideAiQuota(usage, { today, limit }) {
+    const next = { ...(usage || {}) };
+    const cap = next.aiLimitPerDay ?? limit;
+    const max = Number.isInteger(cap) && cap >= 0 ? cap : 0;
+
+    if (next.aiDay !== today) Object.assign(next, { aiDay: today, aiCount: 0 });
+    if (next.aiCount >= max) return { ok: false, next: null };
+    next.aiCount += 1;
+    return { ok: true, next };
+}

@@ -15,6 +15,7 @@ const intOr = (value, fallback) => {
 export const readLimits = (env = process.env) => ({
     perMinute: intOr(env.LINE_LIMIT_PER_MINUTE, 20),
     perDay: intOr(env.LINE_LIMIT_PER_DAY, 300),
+    aiPerDay: intOr(env.LINE_AI_LIMIT_PER_DAY, 20),
 });
 
 export const config = {

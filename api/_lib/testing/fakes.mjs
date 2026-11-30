@@ -1,4 +1,4 @@
-import { decideQuota } from "../rateLimit.mjs";
+import { decideQuota, decideAiQuota } from "../rateLimit.mjs";
 // ตัวปลอมสำหรับเทสต์ฝั่ง server (ไม่ถูก deploy เป็น function เพราะอยู่ใต้ _lib)
 
 // fetch ปลอม: routes = { [url]: { status?, body } } และเก็บทุก request ไว้ใน .calls
@@ -87,6 +87,7 @@ export function createFakeStore({ links = {}, words = {}, budgets = {} } = {}) {
         txs: new Map(),
         usage: new Map(),
         quotaCalls: 0,
+        aiQuotaCalls: 0,
         failNextApply: false,
         async findLink(lineUserId) {
             return s.links[lineUserId] || null;
@@ -96,6 +97,12 @@ export function createFakeStore({ links = {}, words = {}, budgets = {} } = {}) {
             const { decision, next } = decideQuota(s.usage.get(uid), ctx);
             if (next) s.usage.set(uid, next);
             return decision;
+        },
+        async consumeAiQuota(uid, ctx) {
+            s.aiQuotaCalls += 1;
+            const { ok, next } = decideAiQuota(s.usage.get(uid), ctx);
+            if (next) s.usage.set(uid, next);
+            return ok;
         },
         async getWords(uid) {
             return { ...(s.words[uid] || {}) };
