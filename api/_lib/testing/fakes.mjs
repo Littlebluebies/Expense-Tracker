@@ -150,6 +150,11 @@ export function createFakeStore({ links = {}, words = {}, budgets = {} } = {}) {
             }
             return { income, expense };
         },
+        async listInRange(uid, start, end) {
+            return [...s.txs.values()]
+                .filter((t) => t.userId === uid && t.date >= start && t.date < end)
+                .map(({ type, amount, category }) => ({ type, amount, category }));
+        },
         async getBudget(uid, key) {
             const b = s.budgets[uid];
             if (!b) return 0;

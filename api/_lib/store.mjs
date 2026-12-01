@@ -117,6 +117,22 @@ export function createFirestoreStore(db) {
             return { income, expense };
         },
 
+        // query เดียวกับ monthTotals (end ไม่รวม)
+        async listInRange(uid, start, end) {
+            const snap = await db
+                .collection("transactions")
+                .where("userId", "==", uid)
+                .where("date", ">=", start)
+                .where("date", "<", end)
+                .get();
+            const rows = [];
+            snap.forEach((d) => {
+                const { type, amount, category } = d.data();
+                rows.push({ type, amount, category });
+            });
+            return rows;
+        },
+
         // เหมือน budgetFor ใน src/utils/useFinanceData.js
         async getBudget(uid, key) {
             const snap = await db.collection("budgets").doc(uid).get();

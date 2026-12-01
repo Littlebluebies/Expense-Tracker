@@ -108,6 +108,28 @@ test("an injected ai parser is passed through to the bot and used for text the r
     assert.equal(calls, 1);
 });
 
+test("an injected ask is passed through to the bot and used for questions", async () => {
+    const store = createFakeStore({ links: { U1: { userId: "u1" } } });
+    const f = fakeFetch({ [REPLY]: { body: {} } });
+    let calls = 0;
+    const ask = async () => {
+        calls += 1;
+        return { name: "cannotAnswer" };
+    };
+    const h = createWebhookHandler({
+        channelSecret: SECRET,
+        accessToken: "tok",
+        store,
+        limits: { perMinute: 20, perDay: 300, aiPerDay: 20 },
+        ask,
+        fetchImpl: f,
+        clock: () => NOW,
+    });
+    const res = await h(request(JSON.stringify({ events: [textEvent("U1", "เดือนนี้ค่ากินเท่าไหร่")] })));
+    assert.equal(res.status, 200);
+    assert.equal(calls, 1);
+});
+
 test("an image event fetches the image, shows loading, and replies with the AI-read card", async () => {
     const store = createFakeStore({ links: { U1: { userId: "u1" } } });
     const CONTENT = "https://api-data.line.me/v2/bot/message/img1/content";

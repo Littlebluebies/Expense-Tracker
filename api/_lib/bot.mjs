@@ -1,10 +1,11 @@
 import { learnKey, matchCategory, parseMessage } from "./parse.mjs";
 import { decodePostback } from "./postback.mjs";
 import { isCategory, typeOf } from "./categories.mjs";
-import { addDays, bangkokYmd, isValidYmd, minuteIndex, monthBounds, monthKey, noonBangkok } from "./thaiDate.mjs";
+import { addDays, bangkokYmd, dayStart, isValidYmd, minuteIndex, monthBounds, monthKey, noonBangkok } from "./thaiDate.mjs";
+import { hasQuestionCue, rankCategories, sumRows, validateQuestion } from "./question.mjs";
 import {
     MSG, categoryQuickReply, dateCard, errorText, fixItemsQuickReply, helpMessage, limitMessage,
-    monthSummaryMessage, notLinkedMessage, statusText, summaryCard, textMessage, welcomeMessage,
+    monthSummaryMessage, notLinkedMessage, questionScope, questionUnavailable, statusText, sumAnswer, summaryCard, textMessage, topAnswer, welcomeMessage,
 } from "./messages.mjs";
 
 export const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -17,7 +18,7 @@ const POLITE = /ครับ|คับ|ค่ะ|คะ|ค่า|นะ|จ้�
 const politeOnly = (tail) => !tail || tail.replace(POLITE, "") === "";
 
 // event หนึ่งตัวจาก webhook -> ข้อความที่จะตอบ ([] = ไม่ตอบ)
-// deps = { store, now, limits, webUrl, ai, getImage?, startLoading? }
+// deps = { store, now, limits, webUrl, ai, ask?, getImage?, startLoading? }
 // getImage(messageId) -> { bytes, mimeType } | null, startLoading(lineUserId) -> Promise<void> (store ดู interface ใน testing/fakes.mjs และ store.mjs)
 export async function handleEvent(event, deps) {
     const { store, now, limits, webUrl } = deps;
@@ -56,6 +57,8 @@ async function onText(event, ctx) {
 
     const personal = await store.getWords(uid);
     let parsed = parseMessage(text, { personal, today });
+    // ถามยอด: มีคำถาม และกฎอ่านเป็นรายการไม่ได้ ("ค่าข้าว 50 ไหม" ยังเป็นรายการ)
+    if (hasQuestionCue(text) && (parsed.error || parsed.items.length === 0)) return [await answerQuestion(text, ctx)];
     if (parsed.error) return [textMessage(errorText(parsed.error))];
     // กฎไม่แน่ใจ (ไม่เจอยอด หรือมีท้ายข้อความที่ข้าม) -> ให้ AI อ่านแทน ถ้ายังมีโควตา
     let source = null;
@@ -78,6 +81,28 @@ async function onText(event, ctx) {
     if (parsed.items.length === 0) return [helpMessage(MSG.noAmount)];
 
     return startDraft(event.message.id, parsed, source, ctx);
+}
+
+// ---------- คำถามเรื่องยอด ----------
+
+async function answerQuestion(text, ctx) {
+    const { store, uid, today, ask, limits, webUrl } = ctx;
+    let call = null;
+    try {
+        if (ask && (await store.consumeAiQuota(uid, { today, limit: limits.aiPerDay }))) call = await ask(text, today);
+    } catch {
+        call = null; // โควตา/AI พัง (ไม่ log ข้อความผู้ใช้)
+    }
+    const q = validateQuestion(call, today);
+    if (!q) return questionUnavailable(webUrl);
+    if (q.name === "budgetStatus") return monthSummary(ctx);
+    if (q.name === "cannotAnswer") return questionScope();
+    const rows = await store.listInRange(uid, dayStart(q.from), dayStart(addDays(q.to, 1)));
+    if (q.name === "topCategories") {
+        return topAnswer({ from: q.from, to: q.to, today, type: q.type, ranked: rankCategories(rows, q.type) });
+    }
+    const { total, count } = sumRows(rows, { type: q.type, category: q.category });
+    return sumAnswer({ from: q.from, to: q.to, today, type: q.type, category: q.category, total, count });
 }
 
 // พจนานุกรมส่วนตัวชนะหมวดจาก AI
