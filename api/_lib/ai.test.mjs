@@ -98,3 +98,41 @@ test("logs only status or error name, never text", async () => {
     await aiErr("ลับ", TODAY);
     assert.deepEqual(logs, [["gemini http", 500], ["gemini error", "TimeoutError"]]);
 });
+
+const geminiOk = (obj) => ({ ok: true, status: 200, json: async () => gemini(obj).body });
+
+test("an image is sent as inlineData with the slip prompt and the 15 s timeout", async () => {
+    const calls = [];
+    const fetchImpl = async (url, init) => { calls.push({ url, init }); return geminiOk({ date: "2026-12-01", items: [{ note: "โอนให้ สมชาย", amount: 250, type: "expense", category: null }] }); };
+    const ai = createAiParser({ apiKey: "k", model: "m", fetchImpl, log: () => {} });
+    const r = await ai({ image: { bytes: Buffer.from("img"), mimeType: "image/jpeg" } }, TODAY);
+    assert.deepEqual(r, { date: "2026-12-01", items: [{ note: "โอนให้ สมชาย", amount: 250, type: "expense", category: null }] });
+    const sent = JSON.parse(calls[0].init.body);
+    assert.deepEqual(sent.contents[0].parts[0].inlineData, { mimeType: "image/jpeg", data: Buffer.from("img").toString("base64") });
+    assert.equal(sent.contents[0].parts.length, 1);
+    assert.match(sent.systemInstruction.parts[0].text, /สลิป/);
+    assert.match(sent.systemInstruction.parts[0].text, /โอนให้/);
+    assert.match(sent.systemInstruction.parts[0].text, /2026-12-01/);
+    assert.equal(sent.generationConfig.responseMimeType, "application/json");
+    assert.ok(calls[0].init.signal instanceof AbortSignal);
+});
+
+test("an image request uses imageTimeoutMs, text keeps timeoutMs", async () => {
+    const fetchImpl = (url, init) => new Promise((resolve, reject) => {
+        const t = setTimeout(() => resolve(geminiOk({ date: null, items: [{ note: "ร้าน", amount: 10, type: "expense", category: null }] })), 20);
+        init.signal.addEventListener("abort", () => { clearTimeout(t); reject(init.signal.reason); });
+    });
+    const ai = createAiParser({ apiKey: "k", model: "m", fetchImpl, timeoutMs: 1, imageTimeoutMs: 10000, log: () => {} });
+    assert.equal(await ai("ค่าข้าว 50", TODAY), null);
+    assert.notEqual(await ai({ image: { bytes: Buffer.from("img"), mimeType: "image/png" } }, TODAY), null);
+});
+
+test("text input still works exactly as before", async () => {
+    const f = fakeFetch({ [GEMINI_URL("m")]: gemini({ date: null, items: [] }) });
+    const ai = createAiParser({ apiKey: "k", model: "m", fetchImpl: f, log: () => {} });
+    await ai("จ่ายค่าไฟไปพันสอง", TODAY);
+    const sent = JSON.parse(f.calls[0].body);
+    assert.equal(sent.contents[0].parts[0].text, "จ่ายค่าไฟไปพันสอง");
+    assert.equal(sent.contents[0].parts[0].inlineData, undefined);
+    assert.doesNotMatch(sent.systemInstruction.parts[0].text, /สลิป/);
+});
