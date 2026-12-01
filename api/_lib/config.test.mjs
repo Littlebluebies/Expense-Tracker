@@ -18,16 +18,19 @@ test("readLimits reads the AI daily limit", () => {
 });
 
 test("config.gemini returns a null key without throwing and the default model", () => {
-    const saved = { k: process.env.GEMINI_API_KEY, m: process.env.GEMINI_MODEL };
+    const saved = { k: process.env.GEMINI_API_KEY, m: process.env.GEMINI_MODEL, i: process.env.GEMINI_IMAGE_MODEL };
     delete process.env.GEMINI_API_KEY;
     delete process.env.GEMINI_MODEL;
+    delete process.env.GEMINI_IMAGE_MODEL;
     try {
-        assert.deepEqual(config.gemini(), { apiKey: null, model: "gemini-3.5-flash-lite" });
+        assert.deepEqual(config.gemini(), { apiKey: null, model: "gemini-3.5-flash-lite", imageModel: "gemini-3.8-flash" });
         process.env.GEMINI_API_KEY = "k";
         process.env.GEMINI_MODEL = "m";
-        assert.deepEqual(config.gemini(), { apiKey: "k", model: "m" });
+        process.env.GEMINI_IMAGE_MODEL = "i";
+        assert.deepEqual(config.gemini(), { apiKey: "k", model: "m", imageModel: "i" });
     } finally {
         if (saved.k === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = saved.k;
         if (saved.m === undefined) delete process.env.GEMINI_MODEL; else process.env.GEMINI_MODEL = saved.m;
+        if (saved.i === undefined) delete process.env.GEMINI_IMAGE_MODEL; else process.env.GEMINI_IMAGE_MODEL = saved.i;
     }
 });

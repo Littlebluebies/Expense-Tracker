@@ -78,21 +78,26 @@ function validDate(date, today) {
 }
 
 // คืนฟังก์ชัน (input, today) => ผลลัพธ์ | null — input เป็นข้อความ หรือ { image: { bytes, mimeType } }
+// รูปใช้ imageModel (คิดระดับ low ให้อ่านไทยแม่นขึ้น) ถ้าพัง/ช้า -> อ่านรูปเดิมซ้ำด้วย model
 // ไม่ throw และไม่ log ข้อความ/รูป/ผลลัพธ์
-export function createAiParser({ apiKey, model, fetchImpl = fetch, timeoutMs = 8000, imageTimeoutMs = 15000, log = console.warn }) {
-    return async (input, today) => {
+export function createAiParser({ apiKey, model, imageModel = model, fetchImpl = fetch, timeoutMs = 8000, imageTimeoutMs = 12000, log = console.warn }) {
+    const call = async (name, input, today, timeout, thinking) => {
         try {
             const image = typeof input === "string" ? null : input?.image;
             const part = image ? { inlineData: { mimeType: image.mimeType, data: image.bytes.toString("base64") } } : { text: input };
-            const res = await fetchImpl(GEMINI_URL(model), {
+            const res = await fetchImpl(GEMINI_URL(name), {
                 method: "POST",
                 headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
                 body: JSON.stringify({
                     systemInstruction: { parts: [{ text: image ? buildImagePrompt(today) : buildPrompt(today) }] },
                     contents: [{ role: "user", parts: [part] }],
-                    generationConfig: { responseMimeType: "application/json", responseSchema: RESPONSE_SCHEMA },
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: RESPONSE_SCHEMA,
+                        ...(thinking && { thinkingConfig: { thinkingLevel: thinking } }),
+                    },
                 }),
-                signal: AbortSignal.timeout(image ? imageTimeoutMs : timeoutMs),
+                signal: AbortSignal.timeout(timeout),
             });
             if (!res.ok) {
                 log("gemini http", res.status); // log เฉพาะสถานะ ไม่ log ข้อความ/รูป/ผลลัพธ์
@@ -106,5 +111,11 @@ export function createAiParser({ apiKey, model, fetchImpl = fetch, timeoutMs = 8
             log("gemini error", err?.name);
             return null;
         }
+    };
+    return async (input, today) => {
+        if (typeof input === "string") return call(model, input, today, timeoutMs);
+        if (imageModel === model) return call(model, input, today, imageTimeoutMs);
+        // ponytail: สำรองแค่ 1 ชั้น (imageModel -> model) รวมรอไม่เกิน ~20 วินาที
+        return (await call(imageModel, input, today, imageTimeoutMs, "low")) ?? call(model, input, today, timeoutMs);
     };
 }

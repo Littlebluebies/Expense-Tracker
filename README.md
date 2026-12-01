@@ -258,6 +258,7 @@ Vercel build ด้วย `CI=true` ESLint warning จะทำให้ build �
 | `LINE_LIMIT_PER_MINUTE` / `LINE_LIMIT_PER_DAY` | ไม่ใส่ก็ได้ ค่าเริ่มต้น 20 และ 300 |
 | `GEMINI_API_KEY` | จาก [Google AI Studio](https://aistudio.google.com/) ถ้าไม่ใส่ บอทจะไม่ใช้ AI |
 | `GEMINI_MODEL` | ไม่ใส่ก็ได้ ค่าเริ่มต้น `gemini-3.5-flash-lite` |
+| `GEMINI_IMAGE_MODEL` | ไม่ใส่ก็ได้ ค่าเริ่มต้น `gemini-3.8-flash` ใช้อ่านรูปสลิป/ใบเสร็จ ถ้าช้าหรือไม่ว่าง บอทจะอ่านรูปซ้ำด้วย `GEMINI_MODEL` |
 | `LINE_AI_LIMIT_PER_DAY` | ไม่ใส่ก็ได้ ค่าเริ่มต้น 20 (จำนวนครั้งที่ใช้ AI ต่อคนต่อวัน) |
 
 ค่า `REACT_APP_*` ถูกฝังตอน build ถ้าแก้ env ต้อง redeploy ใหม่
