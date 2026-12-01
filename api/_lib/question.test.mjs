@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hasQuestionCue, validateQuestion, sumRows, rankCategories } from "./question.mjs";
+import { hasQuestionCue, isStrongQuestion, validateQuestion, sumRows, rankCategories } from "./question.mjs";
 import { dayStart, daysBetween } from "./thaiDate.mjs";
 
 const T = "2026-12-01";
@@ -64,4 +64,11 @@ test("sumRows and rankCategories", () => {
 test("thaiDate helpers dayStart and daysBetween", () => {
     assert.equal(dayStart("2026-12-01").toISOString(), "2026-11-30T17:00:00.000Z");
     assert.equal(daysBetween("2025-11-30", "2026-11-30"), 365);
+});
+
+test("isStrongQuestion: question words win even when the text has a number", () => {
+    for (const q of ["2 อาทิตที่แล้วค่ากินทั้งหมดเท่าไหร่", "3 วันที่ผ่านมาใช้ไปเท่าไร", "ปี 2026 ใช้อะไรเยอะสุด", "เดือนนี้ค่ากินกี่บาท"])
+        assert.equal(isStrongQuestion(q), true, q);
+    for (const t of ["ค่าข้าว 50 ไหม", "ซื้อของ 120?", "งบเหลือ 500", "ค่าข้าว 50", null])
+        assert.equal(isStrongQuestion(t), false, String(t));
 });

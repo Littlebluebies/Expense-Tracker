@@ -4,12 +4,16 @@ import { isCategory, typeOf } from "./categories.mjs";
 
 export const MAX_RANGE_DAYS = 366;
 
-const CUE = /เท่าไหร่|เท่าไร|กี่บาท|เยอะสุด|เยอะที่สุด|มากสุด|มากที่สุด|ไหม|มั้ย/;
+// คำถามชัด: ข้อความบันทึกไม่ใช้คำพวกนี้ จึงถือเป็นคำถามแม้มีตัวเลข (เช่น "2 อาทิตย์ที่แล้ว...เท่าไหร่")
+const STRONG_CUE = /เท่าไหร่|เท่าไร|กี่บาท|เยอะสุด|เยอะที่สุด|มากสุด|มากที่สุด/;
 
+export const isStrongQuestion = (text) => typeof text === "string" && STRONG_CUE.test(text);
+
+// รวมคำถามอ่อน (ไหม/มั้ย/?/งบ+เหลือ) ที่ใช้ได้เฉพาะตอน parser หาจำนวนเงินไม่เจอ
 export function hasQuestionCue(text) {
     if (typeof text !== "string") return false;
     const t = text.trim();
-    return CUE.test(t) || t.endsWith("?") || (t.includes("งบ") && t.includes("เหลือ"));
+    return isStrongQuestion(t) || /ไหม|มั้ย/.test(t) || t.endsWith("?") || (t.includes("งบ") && t.includes("เหลือ"));
 }
 
 const round2 = (x) => Math.round(x * 100) / 100;

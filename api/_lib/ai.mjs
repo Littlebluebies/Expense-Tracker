@@ -169,6 +169,7 @@ ${CATEGORIES.map((c) => `- ${c.key}: ${c.label}`).join("\n")}
 - วันนี้ = ${today}
 - เมื่อวาน = ${r.yesterday}
 - อาทิตย์นี้ = ${r.monday} ถึง ${today}
+- N วัน/อาทิตย์ที่ผ่านมา หรือที่แล้ว (มีตัวเลข) = ย้อนหลังนับรวมวันนี้ เช่น 7 วันที่ผ่านมา = ${addDays(today, -6)} ถึง ${today}, 2 อาทิตย์ที่ผ่านมา = ${addDays(today, -13)} ถึง ${today}
 - อาทิตย์ก่อน = ${r.prevMonday} ถึง ${r.prevSunday}
 - เดือนนี้ = ${r.monthStart} ถึง ${today}
 - เดือนก่อน = ${r.prevStart} ถึง ${r.prevEnd}

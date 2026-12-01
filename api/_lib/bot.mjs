@@ -2,7 +2,7 @@ import { learnKey, matchCategory, parseMessage } from "./parse.mjs";
 import { decodePostback } from "./postback.mjs";
 import { isCategory, typeOf } from "./categories.mjs";
 import { addDays, bangkokYmd, dayStart, isValidYmd, minuteIndex, monthBounds, monthKey, noonBangkok } from "./thaiDate.mjs";
-import { hasQuestionCue, rankCategories, sumRows, validateQuestion } from "./question.mjs";
+import { hasQuestionCue, isStrongQuestion, rankCategories, sumRows, validateQuestion } from "./question.mjs";
 import {
     MSG, categoryQuickReply, dateCard, errorText, fixItemsQuickReply, helpMessage, limitMessage,
     monthSummaryMessage, notLinkedMessage, questionScope, questionUnavailable, statusText, sumAnswer, summaryCard, textMessage, topAnswer, welcomeMessage,
@@ -58,7 +58,8 @@ async function onText(event, ctx) {
     const personal = await store.getWords(uid);
     let parsed = parseMessage(text, { personal, today });
     // ถามยอด: มีคำถาม และกฎอ่านเป็นรายการไม่ได้ ("ค่าข้าว 50 ไหม" ยังเป็นรายการ)
-    if (hasQuestionCue(text) && (parsed.error || parsed.items.length === 0)) return [await answerQuestion(text, ctx)];
+    if (isStrongQuestion(text) || (hasQuestionCue(text) && (parsed.error || parsed.items.length === 0)))
+        return [await answerQuestion(text, ctx)];
     if (parsed.error) return [textMessage(errorText(parsed.error))];
     // กฎไม่แน่ใจ (ไม่เจอยอด หรือมีท้ายข้อความที่ข้าม) -> ให้ AI อ่านแทน ถ้ายังมีโควตา
     let source = null;
