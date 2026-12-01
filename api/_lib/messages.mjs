@@ -1,5 +1,5 @@
 import { EXPENSE, INCOME, categoryOf } from "./categories.mjs";
-import { dateLabel, monthLabel } from "./thaiDate.mjs";
+import { dateLabel, monthLabel, thaiShortDate } from "./thaiDate.mjs";
 import { encodePostback } from "./postback.mjs";
 
 // ข้อความที่บอทตอบ (Flex Message สำหรับการ์ดที่ปุ่มต้องค้างอยู่ในแชท, quick reply สำหรับเลือกหมวด)
@@ -57,6 +57,7 @@ const HELP = [
     "• 12/10 เงินเดือน 25000",
     "ส่งรูปสลิปหรือใบเสร็จได้เลย บอทจะอ่านยอดให้",
     "พิมพ์ “สรุป” เพื่อดูยอดเดือนนี้",
+    "ถามได้ เช่น “เดือนนี้ค่ากินเท่าไหร่”",
 ].join("\n");
 export const helpMessage = (lead) => textMessage(lead ? `${lead}\n\n${HELP}` : HELP);
 
@@ -230,3 +231,38 @@ export function monthSummaryMessage({ today, income, expense, budget, webUrl }) 
         [button(uriAction("เปิดเว็บ", `${webUrl}/dashboard`), "primary")]
     );
 }
+
+// ---------- คำตอบของคำถาม ----------
+
+const FOOTER = "\n\nตอบจากรายการที่บันทึกไว้ · AI ช่วยแปลคำถาม";
+
+export function periodLabel(from, to, today) {
+    if (from === to) return dateLabel(from, today);
+    const [y1, m1] = from.split("-");
+    const [y2, m2] = to.split("-");
+    if (y1 !== y2) return `${thaiShortDate(from, true)}–${thaiShortDate(to, true)}`;
+    if (m1 === m2) return `${Number(from.slice(8))}–${thaiShortDate(to)}`;
+    return `${thaiShortDate(from)}–${thaiShortDate(to)}`;
+}
+
+export function sumAnswer({ from, to, today, type, category, total, count }) {
+    const period = periodLabel(from, to, today);
+    const income = type === "income";
+    const label = category ? categoryOf(category)?.label ?? category : null;
+    if (!count) return textMessage(`ยังไม่มี${income ? "รายรับ" : "รายจ่าย"}${label ? `หมวด${label}` : ""}ช่วง ${period}${FOOTER}`);
+    const head = label ?? (income ? "รายรับ" : "รายจ่าย");
+    return textMessage(`${head} ${period}: ${income ? "ได้รับ" : "จ่ายไป"} ${baht(total)} บาท (${count} รายการ)${FOOTER}`);
+}
+
+export function topAnswer({ from, to, today, type, ranked }) {
+    const period = periodLabel(from, to, today);
+    if (!ranked.length) return textMessage(`ยังไม่มี${type === "income" ? "รายรับ" : "รายจ่าย"}ช่วง ${period}${FOOTER}`);
+    const lines = ranked.map((r, i) => `${i + 1}) ${categoryOf(r.category)?.label ?? r.category} ${baht(r.total)} บาท`);
+    return textMessage(`${period} ${type === "income" ? "ได้เยอะสุด" : "ใช้เยอะสุด"}\n${lines.join("\n")}${FOOTER}`);
+}
+
+export const questionUnavailable = (webUrl) =>
+    linkCard("ตอนนี้ยังตอบคำถามนี้ไม่ได้ ลองพิมพ์ “สรุป” หรือดูในเว็บ", "เปิดเว็บ", `${webUrl}/dashboard`);
+
+export const questionScope = () =>
+    textMessage("ตอนนี้ถามได้แค่ยอดรวมตามช่วงเวลาหรือหมวด หมวดที่ใช้เยอะสุด และงบเดือนนี้ เช่น “เดือนนี้ค่ากินเท่าไหร่”");
