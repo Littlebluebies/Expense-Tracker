@@ -101,7 +101,7 @@ test("logs only status or error name, never text", async () => {
 
 const geminiOk = (obj) => ({ ok: true, status: 200, json: async () => gemini(obj).body });
 
-test("an image is sent as inlineData with the slip prompt and the 15 s timeout", async () => {
+test("an image is sent as inlineData with the slip prompt and a timeout signal", async () => {
     const calls = [];
     const fetchImpl = async (url, init) => { calls.push({ url, init }); return geminiOk({ date: "2026-12-01", items: [{ note: "โอนให้ สมชาย", amount: 250, type: "expense", category: null }] }); };
     const ai = createAiParser({ apiKey: "k", model: "m", fetchImpl, log: () => {} });
@@ -135,4 +135,44 @@ test("text input still works exactly as before", async () => {
     assert.equal(sent.contents[0].parts[0].text, "จ่ายค่าไฟไปพันสอง");
     assert.equal(sent.contents[0].parts[0].inlineData, undefined);
     assert.doesNotMatch(sent.systemInstruction.parts[0].text, /สลิป/);
+});
+
+// ---------- โมเดลสำหรับรูป + สำรองด้วยโมเดลข้อความ ----------
+const IMG = { image: { bytes: Buffer.from("img"), mimeType: "image/jpeg" } };
+const SLIP = { date: "2026-12-01", items: [{ note: "โอนให้ สมชาย", amount: 75, type: "expense", category: null }] };
+
+test("an image goes to imageModel with low thinking; text stays on model without it", async () => {
+    const f = fakeFetch({ [GEMINI_URL("img")]: gemini(SLIP), [GEMINI_URL("txt")]: gemini({ date: null, items: [] }) });
+    const ai = createAiParser({ apiKey: "k", model: "txt", imageModel: "img", fetchImpl: f, log: () => {} });
+    assert.deepEqual(await ai(IMG, TODAY), SLIP);
+    await ai("ค่าข้าว 50", TODAY);
+    assert.deepEqual(f.calls.map((c) => c.url), [GEMINI_URL("img"), GEMINI_URL("txt")]);
+    assert.deepEqual(JSON.parse(f.calls[0].body).generationConfig.thinkingConfig, { thinkingLevel: "low" });
+    assert.equal(JSON.parse(f.calls[1].body).generationConfig.thinkingConfig, undefined);
+});
+
+test("an image falls back to model when imageModel fails (503, 400, timeout)", async () => {
+    for (const fail of [{ status: 503, body: "busy" }, { status: 400, body: "bad" }, "timeout"]) {
+        const calls = [];
+        const fetchImpl = async (url, init) => {
+            calls.push({ url, body: JSON.parse(init.body) });
+            if (url === GEMINI_URL("img")) {
+                if (fail === "timeout") throw new DOMException("t", "TimeoutError");
+                return new Response(fail.body, { status: fail.status });
+            }
+            return geminiOk(SLIP);
+        };
+        const ai = createAiParser({ apiKey: "k", model: "txt", imageModel: "img", fetchImpl, log: () => {} });
+        assert.deepEqual(await ai(IMG, TODAY), SLIP, String(fail.status ?? fail));
+        assert.deepEqual(calls.map((c) => c.url), [GEMINI_URL("img"), GEMINI_URL("txt")]);
+        assert.ok(calls[1].body.contents[0].parts[0].inlineData, "fallback still sends the image");
+        assert.equal(calls[1].body.generationConfig.thinkingConfig, undefined);
+    }
+});
+
+test("an image the imageModel reads as not-a-slip (items []) does not fall back", async () => {
+    const f = fakeFetch({ [GEMINI_URL("img")]: gemini({ date: null, items: [] }), [GEMINI_URL("txt")]: gemini(SLIP) });
+    const ai = createAiParser({ apiKey: "k", model: "txt", imageModel: "img", fetchImpl: f, log: () => {} });
+    assert.deepEqual(await ai(IMG, TODAY), { date: null, items: [] });
+    assert.equal(f.calls.length, 1);
 });

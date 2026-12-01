@@ -5,8 +5,8 @@ import { createAiParser } from "../_lib/ai.mjs";
 import { config } from "../_lib/config.mjs";
 
 export async function POST(request) {
-    const { apiKey, model } = config.gemini();
-    const ai = apiKey ? createAiParser({ apiKey, model }) : null;
+    const { apiKey, model, imageModel } = config.gemini();
+    const ai = apiKey ? createAiParser({ apiKey, model, imageModel }) : null;
     const handle = createWebhookHandler({
         channelSecret: config.lineChannelSecret(),
         accessToken: config.lineAccessToken(),

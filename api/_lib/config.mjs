@@ -27,5 +27,5 @@ export const config = {
     serviceAccount: () => JSON.parse(need("FIREBASE_SERVICE_ACCOUNT")),
     limits: () => readLimits(),
     // ไม่ throw ถ้าไม่มี key: บอทแค่ไม่ใช้ AI
-    gemini: () => ({ apiKey: process.env.GEMINI_API_KEY || null, model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite" }),
+    gemini: () => ({ apiKey: process.env.GEMINI_API_KEY || null, model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite", imageModel: process.env.GEMINI_IMAGE_MODEL || "gemini-3.8-flash" }),
 };
