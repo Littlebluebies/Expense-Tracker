@@ -24,8 +24,13 @@ test("validateQuestion accepts valid calls", () => {
     assert.deepEqual(validateQuestion({ name: "cannotAnswer" }, T), { name: "cannotAnswer" });
 });
 
+test("validateQuestion clamps a future to", () => {
+    assert.equal(validateQuestion(sum({ from: "2026-12-01", to: "2026-12-31", type: "expense" }), T).to, "2026-12-01");
+    assert.equal(validateQuestion(sum({ from: "2026-12-01", to: "2026-12-02", type: "expense" }), T).to, "2026-12-01");
+});
+
 test("validateQuestion rejects bad calls without throwing", () => {
-    assert.equal(validateQuestion(sum({ from: "2026-12-01", to: "2026-12-02", type: "expense" }), T), null); // อนาคต
+    assert.equal(validateQuestion(sum({ from: "2026-12-02", to: "2026-12-31", type: "expense" }), T), null); // from อยู่ในอนาคต
     assert.equal(validateQuestion(sum({ from: "2026-11-30", to: "2026-11-01", type: "expense" }), T), null); // from > to
     assert.equal(validateQuestion(sum({ from: "2025-11-28", to: "2026-11-30", type: "expense" }), T), null); // 367 วัน
     assert.equal(validateQuestion(sum({ from: "2026-02-30", to: "2026-03-01", type: "expense" }), T), null); // วันไม่มีจริง

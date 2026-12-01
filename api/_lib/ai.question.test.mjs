@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createAiQuestion, buildQuestionPrompt, QUESTION_FUNCTIONS, GEMINI_URL } from "./ai.mjs";
 import { CATEGORIES } from "./categories.mjs";
+import { validateQuestion } from "./question.mjs";
 
 const TODAY = "2026-12-01";
 const reply = (parts) => ({ ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts } }] }) });
@@ -78,4 +79,37 @@ test("sumTransactions declaration schema", () => {
     assert.deepEqual(d.parameters.required, ["from", "to", "type"]);
     assert.deepEqual(d.parameters.properties.type.enum, ["expense", "income"]);
     assert.deepEqual(d.parameters.properties.category.enum, CATEGORIES.map((c) => c.key));
+});
+
+const decl = (name) => QUESTION_FUNCTIONS.find((f) => f.name === name);
+
+test("topCategories declares type (expense/income) as required", () => {
+    const p = decl("topCategories").parameters;
+    assert.deepEqual(p.required, ["from", "to", "type"]);
+    assert.deepEqual(p.properties.type.enum, ["expense", "income"]);
+});
+
+test("args built from each declaration's required props pass validateQuestion", () => {
+    const sample = { from: "2026-11-01", to: "2026-11-30", type: "expense" };
+    for (const name of ["sumTransactions", "topCategories"]) {
+        const args = Object.fromEntries(decl(name).parameters.required.map((k) => [k, sample[k]]));
+        assert.notEqual(validateQuestion({ name, args }, "2026-12-01"), null, name);
+    }
+    for (const name of ["budgetStatus", "cannotAnswer"]) assert.notEqual(validateQuestion({ name, args: {} }, "2026-12-01"), null, name);
+});
+
+test("question prompt has a rule for named months without a year", () => {
+    assert.match(buildQuestionPrompt("2026-12-01"), /ครั้งล่าสุดที่ไม่เกินวันนี้/);
+});
+
+test("question prompt gives concrete computed ranges", () => {
+    const p = buildQuestionPrompt("2026-12-01");
+    for (const l of ["- วันนี้ = 2026-12-01", "- เมื่อวาน = 2026-11-30", "- อาทิตย์นี้ = 2026-11-30 ถึง 2026-12-01",
+        "- อาทิตย์ก่อน = 2026-11-23 ถึง 2026-11-29", "- เดือนนี้ = 2026-12-01 ถึง 2026-12-01", "- เดือนก่อน = 2026-11-01 ถึง 2026-11-30",
+        "- ไม่ระบุช่วงเวลา = เดือนนี้", "- to ต้องไม่เกินวันนี้"]) assert.ok(p.includes(l), l);
+    const sun = buildQuestionPrompt("2026-12-06");
+    assert.ok(sun.includes("อาทิตย์นี้ = 2026-11-30 ถึง 2026-12-06"));
+    assert.ok(sun.includes("อาทิตย์ก่อน = 2026-11-23 ถึง 2026-11-29"));
+    assert.ok(buildQuestionPrompt("2027-01-15").includes("เดือนก่อน = 2026-12-01 ถึง 2026-12-31"));
+    assert.ok(buildQuestionPrompt("2026-03-02").includes("เดือนก่อน = 2026-02-01 ถึง 2026-02-28"));
 });

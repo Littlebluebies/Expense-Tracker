@@ -240,9 +240,9 @@ export function periodLabel(from, to, today) {
     if (from === to) return dateLabel(from, today);
     const [y1, m1] = from.split("-");
     const [y2, m2] = to.split("-");
-    if (y1 !== y2) return `${thaiShortDate(from, true)}–${thaiShortDate(to, true)}`;
-    if (m1 === m2) return `${Number(from.slice(8))}–${thaiShortDate(to)}`;
-    return `${thaiShortDate(from)}–${thaiShortDate(to)}`;
+    const withYear = y1 !== today.slice(0, 4) || y2 !== today.slice(0, 4); // แสดงปีเมื่อช่วงไม่อยู่ในปีนี้ทั้งหมด
+    if (y1 === y2 && m1 === m2) return `${Number(from.slice(8))}–${thaiShortDate(to, withYear)}`;
+    return `${thaiShortDate(from, withYear)}–${thaiShortDate(to, withYear)}`;
 }
 
 export function sumAnswer({ from, to, today, type, category, total, count }) {

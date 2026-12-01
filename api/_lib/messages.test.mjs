@@ -167,6 +167,8 @@ test("question answer messages", () => {
     assert.equal(periodLabel("2026-11-01", "2026-11-30", T), "1–30 พ.ย.");
     assert.equal(periodLabel("2026-10-25", "2026-11-05", T), "25 ต.ค.–5 พ.ย.");
     assert.equal(periodLabel("2025-12-20", "2026-01-05", T), "20 ธ.ค. 2568–5 ม.ค. 2569");
+    assert.equal(periodLabel("2025-11-01", "2025-11-30", T), "1–30 พ.ย. 2568");
+    assert.equal(periodLabel("2025-10-25", "2025-11-05", T), "25 ต.ค. 2568–5 พ.ย. 2568");
     assert.equal(sumAnswer({ from: "2026-11-01", to: "2026-11-30", today: T, type: "expense", category: "food", total: 3250, count: 12 }).text,
         "อาหาร/เครื่องดื่ม 1–30 พ.ย.: จ่ายไป 3,250 บาท (12 รายการ)" + FOOT);
     assert.equal(sumAnswer({ from: "2026-11-01", to: "2026-11-30", today: T, type: "income", category: null, total: 15000, count: 1 }).text,

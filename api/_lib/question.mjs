@@ -29,9 +29,10 @@ export function validateQuestion(call, today) {
         if (call.name !== "sumTransactions" && call.name !== "topCategories") return null;
         const a = call.args;
         if (!a || typeof a !== "object") return null;
-        const { from, to, type } = a;
-        if (!validDate(from) || !validDate(to)) return null;
-        if (from > to || to > today) return null;
+        const { from, type } = a;
+        if (!validDate(from) || !validDate(a.to)) return null;
+        const to = a.to > today ? today : a.to; // to ในอนาคต -> ตัดเหลือวันนี้
+        if (from > to) return null;
         if (daysBetween(from, to) > MAX_RANGE_DAYS) return null;
         if (type !== "expense" && type !== "income") return null;
         let category = null;
