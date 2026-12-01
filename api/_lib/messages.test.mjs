@@ -124,6 +124,7 @@ test("monthSummaryMessage shows totals, budget use and a web button", () => {
 
 test("fixed messages", () => {
     assert.match(helpMessage().text, /ค่าข้าว 50/);
+    assert.match(helpMessage().text, /ส่งรูปสลิป/);
     assert.match(helpMessage(MSG.noAmount).text, /^ไม่พบจำนวนเงินในข้อความ\n\n/);
     assert.match(str(notLinkedMessage("https://app.test")), /https:\/\/app\.test\//);
     assert.equal(welcomeMessage(true, "w").type, "text");
