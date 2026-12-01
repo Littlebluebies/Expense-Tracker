@@ -1,5 +1,5 @@
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
-import { decideQuota } from "./rateLimit.mjs";
+import { decideQuota, decideAiQuota } from "./rateLimit.mjs";
 
 // ที่เก็บข้อมูลของบอทบน Firestore (admin SDK) — interface เดียวกับ createFakeStore ใน testing/fakes.mjs
 // ทุกอย่างที่ต้องเปลี่ยนพร้อมกันทำใน transaction เดียว (applyDraft, consumeQuota)
@@ -23,6 +23,17 @@ export function createFirestoreStore(db) {
                 const { decision, next } = decideQuota(snap.exists ? snap.data() : undefined, ctx);
                 if (next) tx.set(ref, next);
                 return decision;
+            });
+        },
+
+        // โควตา AI ต่อวัน: spread usage เดิมใน decideAiQuota เพราะ tx.set ทับทั้งเอกสาร
+        async consumeAiQuota(uid, ctx) {
+            const ref = db.collection("lineUsage").doc(uid);
+            return db.runTransaction(async (tx) => {
+                const snap = await tx.get(ref);
+                const { ok, next } = decideAiQuota(snap.exists ? snap.data() : undefined, ctx);
+                if (next) tx.set(ref, next);
+                return ok;
             });
         },
 

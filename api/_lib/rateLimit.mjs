@@ -1,4 +1,4 @@
-// lineUsage/{uid} = { day, dayCount, minute, minuteCount, warnedDay, warnedMinute, limitPerDay?, limitPerMinute? }
+// lineUsage/{uid} = { day, dayCount, minute, minuteCount, warnedDay, warnedMinute, aiDay, aiCount, limitPerDay?, limitPerMinute?, aiLimitPerDay? }
 // เกินเกณฑ์ -> เตือนครั้งเดียวต่อช่วง แล้วเงียบ (ไม่ตอบ ไม่เขียน)
 // next = null แปลว่าไม่ต้องเขียนอะไรกลับ
 export function decideQuota(usage, { today, minute, limits }) {
@@ -22,4 +22,18 @@ export function decideQuota(usage, { today, minute, limits }) {
     next.dayCount += 1;
     next.minuteCount += 1;
     return { decision: "ok", next };
+}
+
+// โควตาเรียก AI ต่อวัน: ใช้ field aiDay/aiCount ในเอกสารเดียวกับ decideQuota (ไม่แตะ counter ของแชต)
+// aiLimitPerDay ในเอกสารชนะ limit; ค่าที่ไม่ใช่จำนวนเต็มไม่ติดลบ -> ถือเป็น 0 (ปิด AI)
+// next = null แปลว่าปฏิเสธและไม่ต้องเขียนอะไรกลับ
+export function decideAiQuota(usage, { today, limit }) {
+    const next = { ...(usage || {}) };
+    const cap = next.aiLimitPerDay ?? limit;
+    const max = Number.isInteger(cap) && cap >= 0 ? cap : 0;
+
+    if (next.aiDay !== today) Object.assign(next, { aiDay: today, aiCount: 0 });
+    if (next.aiCount >= max) return { ok: false, next: null };
+    next.aiCount += 1;
+    return { ok: true, next };
 }

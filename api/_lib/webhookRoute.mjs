@@ -3,7 +3,7 @@ import { handleEvent } from "./bot.mjs";
 import { MSG, textMessage } from "./messages.mjs";
 
 // POST /api/line/webhook
-export function createWebhookHandler({ channelSecret, accessToken, store, limits, fetchImpl = fetch, clock = () => new Date() }) {
+export function createWebhookHandler({ channelSecret, accessToken, store, limits, ai = null, fetchImpl = fetch, clock = () => new Date() }) {
     return async (request) => {
         // ต้องตรวจลายเซ็นกับ byte ดิบ ก่อนแปลงเป็น JSON
         const raw = Buffer.from(await request.arrayBuffer());
@@ -22,7 +22,7 @@ export function createWebhookHandler({ channelSecret, accessToken, store, limits
             // ไม่ใส่ข้อความของผู้ใช้หรือ token ลง log
             let messages;
             try {
-                messages = await handleEvent(event, { store, now: clock(), limits, webUrl });
+                messages = await handleEvent(event, { store, now: clock(), limits, webUrl, ai });
             } catch (err) {
                 console.error("LINE event failed:", err?.message);
                 messages = [textMessage(MSG.systemError)];

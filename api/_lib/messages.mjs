@@ -24,6 +24,7 @@ export const MSG = {
     tooFast: "ส่งเร็วเกินไป รอสักครู่แล้วลองใหม่",
     dayLimit: "วันนี้ใช้ครบแล้ว จดต่อได้ที่เว็บ",
     undone: (n) => `เลิกทำแล้ว ลบ ${n} รายการ`,
+    readByAi: "อ่านด้วย AI · ตรวจยอดก่อนนะ",
     savedOne: (note) => `✓ บันทึก “${note || "(ไม่มีชื่อ)"}” แล้ว`,
 };
 
@@ -128,12 +129,15 @@ const itemRow = (it) => ({
 const ignoredLine = (draft) =>
     draft.ignored ? [text(`ไม่ได้บันทึก: “${draft.ignored}” (ไม่มีจำนวนเงิน)`, { size: "xs", color: MUTED })] : [];
 
+const aiLine = (draft) => (draft.source === "ai" ? [text(MSG.readByAi, { size: "xs", color: MUTED })] : []);
+
 export function dateCard(draftId, draft, today) {
     const title = `${draft.items.length} รายการ · ${totalText(draft.items)}`;
     const body = [
         text(title, { weight: "bold" }),
         ...draft.items.map(itemRow),
         ...ignoredLine(draft),
+        ...aiLine(draft),
         text("เป็นของวันไหน?", { weight: "bold", margin: "md" }),
     ];
     const footer = [
@@ -173,7 +177,7 @@ export function summaryCard(draftId, draft, today) {
         }
         if (it.state === "skipped") body.push(text(`ไม่บันทึก: ${noteOf(it)} ${signed(it)}`, { size: "xs", color: MUTED }));
     });
-    body.push(...ignoredLine(draft));
+    body.push(...ignoredLine(draft), ...aiLine(draft));
     const footer = saved.length
         ? [row([button(postbackAction("แก้หมวด", { a: "fix", d: draftId })), button(postbackAction("เลิกทำ", { a: "undo", d: draftId }))])]
         : null;
