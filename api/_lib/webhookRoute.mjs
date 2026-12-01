@@ -3,7 +3,7 @@ import { handleEvent } from "./bot.mjs";
 import { MSG, textMessage } from "./messages.mjs";
 
 // POST /api/line/webhook
-export function createWebhookHandler({ channelSecret, accessToken, store, limits, ai = null, fetchImpl = fetch, clock = () => new Date() }) {
+export function createWebhookHandler({ channelSecret, accessToken, store, limits, ai = null, ask = null, fetchImpl = fetch, clock = () => new Date() }) {
     return async (request) => {
         // ต้องตรวจลายเซ็นกับ byte ดิบ ก่อนแปลงเป็น JSON
         const raw = Buffer.from(await request.arrayBuffer());
@@ -28,6 +28,7 @@ export function createWebhookHandler({ channelSecret, accessToken, store, limits
                     limits,
                     webUrl,
                     ai,
+                    ask,
                     getImage: (messageId) => fetchContent(messageId, accessToken, fetchImpl),
                     startLoading: (chatId) => lineStartLoading(chatId, accessToken, fetchImpl),
                 });

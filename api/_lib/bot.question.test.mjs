@@ -1,0 +1,126 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { handleEvent } from "./bot.mjs";
+import { createFakeStore } from "./testing/fakes.mjs";
+import { noonBangkok } from "./thaiDate.mjs";
+import { questionScope, questionUnavailable } from "./messages.mjs";
+
+const NOW = new Date("2026-12-01T05:00:00Z"); // เที่ยงวันเวลาไทย
+const LIMITS = { perMinute: 20, perDay: 300, aiPerDay: 20 };
+const WEB = "https://app.test";
+const FOOT = "\n\nตอบจากรายการที่บันทึกไว้ · AI ช่วยแปลคำถาม";
+const text = (t, id = "m1") => ({
+    type: "message",
+    replyToken: "rt",
+    source: { type: "user", userId: "U1" },
+    message: { type: "text", id, text: t },
+});
+const tx = (store, id, userId, category, amount, d, type = "expense") =>
+    store.txs.set(id, { userId, type, amount, category, note: "x", date: noonBangkok(d) });
+const seeded = () => {
+    const store = createFakeStore({ links: { U1: { userId: "u1" } } });
+    tx(store, "a", "u1", "food", 100, "2026-11-01");
+    tx(store, "b", "u1", "food", 50, "2026-11-30");
+    tx(store, "c", "u1", "food", 999, "2026-12-01");
+    tx(store, "d", "u2", "food", 777, "2026-11-15");
+    tx(store, "e", "u1", "bills", 300, "2026-11-10");
+    return store;
+};
+const fakeAsk = (result) => {
+    const ask = async () => {
+        ask.calls += 1;
+        if (result instanceof Error) throw result;
+        return result;
+    };
+    ask.calls = 0;
+    return ask;
+};
+const fakeAi = () => {
+    const ai = async () => {
+        ai.calls += 1;
+        return null;
+    };
+    ai.calls = 0;
+    return ai;
+};
+const SUM = { name: "sumTransactions", args: { from: "2026-11-01", to: "2026-11-30", type: "expense", category: "food" } };
+const run = (store, event, { ask = null, ai = null, limits = LIMITS } = {}) =>
+    handleEvent(event, { store, now: NOW, limits, webUrl: WEB, ai, ask });
+
+test("sum question is answered from the user's own saved rows in range", async () => {
+    const store = seeded();
+    const ai = fakeAi();
+    const msgs = await run(store, text("เดือนนี้ค่ากินเท่าไหร่"), { ask: fakeAsk(SUM), ai });
+    assert.equal(msgs.length, 1);
+    assert.equal(msgs[0].text, "อาหาร/เครื่องดื่ม 1–30 พ.ย.: จ่ายไป 150 บาท (2 รายการ)" + FOOT);
+    assert.equal(store.drafts.size, 0);
+    assert.equal(store.aiQuotaCalls, 1);
+    assert.equal(ai.calls, 0);
+});
+
+test("topCategories answers with a ranking", async () => {
+    const store = seeded();
+    const ask = fakeAsk({ name: "topCategories", args: { from: "2026-11-01", to: "2026-11-30", type: "expense" } });
+    const msgs = await run(store, text("เดือนที่แล้วใช้อะไรเยอะสุด"), { ask });
+    assert.match(msgs[0].text, /^1–30 พ\.ย\. ใช้เยอะสุด/);
+});
+
+test("budgetStatus returns the same card as typing สรุป", async () => {
+    const store = seeded();
+    const [expected] = await run(store, text("สรุป"));
+    const msgs = await run(store, text("งบเดือนนี้เหลือเท่าไหร่"), { ask: fakeAsk({ name: "budgetStatus" }) });
+    assert.equal(JSON.stringify(msgs[0]), JSON.stringify(expected));
+});
+
+test("cannotAnswer returns the scope message", async () => {
+    const msgs = await run(seeded(), text("ปีหน้าจะใช้เท่าไหร่"), { ask: fakeAsk({ name: "cannotAnswer" }) });
+    assert.deepEqual(msgs, [questionScope()]);
+});
+
+test("null / invalid args / no ask / quota exhausted → unavailable, no draft", async () => {
+    const cases = [
+        { ask: fakeAsk(null) },
+        { ask: fakeAsk({ name: "sumTransactions", args: { from: "bad" } }) },
+        { ask: null },
+        { ask: fakeAsk(SUM), limits: { ...LIMITS, aiPerDay: 0 } },
+    ];
+    for (const c of cases) {
+        const store = seeded();
+        const msgs = await run(store, text("เดือนนี้ค่ากินเท่าไหร่"), c);
+        assert.deepEqual(msgs, [questionUnavailable(WEB)]);
+        assert.equal(store.drafts.size, 0);
+        if (c.limits) assert.equal(c.ask.calls, 0);
+    }
+});
+
+test("ask throwing → unavailable", async () => {
+    const msgs = await run(seeded(), text("เดือนนี้ค่ากินเท่าไหร่"), { ask: fakeAsk(new Error("boom")) });
+    assert.deepEqual(msgs, [questionUnavailable(WEB)]);
+});
+
+test("texts with an amount and a question mark are still entries", async () => {
+    for (const t of ["ค่าข้าว 50 ไหม", "ซื้อของ 120?"]) {
+        const store = seeded();
+        const ask = fakeAsk(SUM);
+        await run(store, text(t), { ask });
+        assert.equal(ask.calls, 0);
+        assert.equal(store.drafts.size, 1);
+    }
+});
+
+test("สรุป never calls ask or uses AI quota", async () => {
+    const store = seeded();
+    const ask = fakeAsk(SUM);
+    await run(store, text("สรุป"), { ask });
+    assert.equal(ask.calls, 0);
+    assert.equal(store.aiQuotaCalls, 0);
+});
+
+test("colloquial entry without a question cue still goes to the entry parser", async () => {
+    const store = seeded();
+    const ask = fakeAsk(SUM);
+    const ai = fakeAi();
+    await run(store, text("จ่ายค่าไฟไปพันสอง"), { ask, ai });
+    assert.equal(ask.calls, 0);
+    assert.equal(ai.calls, 1);
+});

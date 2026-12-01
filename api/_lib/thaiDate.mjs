@@ -52,3 +52,9 @@ export function monthLabel(date) {
     const [y, m] = date.split("-").map(Number);
     return `${TH_MONTHS_SHORT[m - 1]} ${y + 543}`;
 }
+
+// เที่ยงคืนต้นวันเวลาไทย (ใช้เป็นขอบล่างของช่วงค้นหา)
+export const dayStart = (date) => new Date(`${date}T00:00:00+07:00`);
+
+// จำนวนวันระหว่างสองวันที่ "YYYY-MM-DD" (b - a)
+export const daysBetween = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);

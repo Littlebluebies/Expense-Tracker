@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
     MSG, baht, categoryQuickReply, dateCard, errorText, fixItemsQuickReply, helpMessage, limitMessage,
-    monthSummaryMessage, notLinkedMessage, statusText, summaryCard, welcomeMessage,
+    monthSummaryMessage, notLinkedMessage, periodLabel, questionScope, questionUnavailable, statusText, sumAnswer,
+    summaryCard, topAnswer, welcomeMessage,
 } from "./messages.mjs";
 
 const TODAY = "2026-10-14";
@@ -156,4 +157,32 @@ test("the not-linked and unlinked-welcome cards steer email users to link from S
     }
     assert.match(str(welcomeMessage(false, WEB)), /สวัสดี!/);
     assert.doesNotMatch(str(notLinkedMessage(WEB)), /สวัสดี!/);
+});
+
+test("question answer messages", () => {
+    const T = "2026-12-01";
+    const WEB = "https://app.test";
+    const FOOT = "\n\nตอบจากรายการที่บันทึกไว้ · AI ช่วยแปลคำถาม";
+    assert.equal(periodLabel("2026-12-01", "2026-12-01", T), "วันนี้ (1 ธ.ค.)");
+    assert.equal(periodLabel("2026-11-01", "2026-11-30", T), "1–30 พ.ย.");
+    assert.equal(periodLabel("2026-10-25", "2026-11-05", T), "25 ต.ค.–5 พ.ย.");
+    assert.equal(periodLabel("2025-12-20", "2026-01-05", T), "20 ธ.ค. 2568–5 ม.ค. 2569");
+    assert.equal(periodLabel("2025-11-01", "2025-11-30", T), "1–30 พ.ย. 2568");
+    assert.equal(periodLabel("2025-10-25", "2025-11-05", T), "25 ต.ค. 2568–5 พ.ย. 2568");
+    assert.equal(sumAnswer({ from: "2026-11-01", to: "2026-11-30", today: T, type: "expense", category: "food", total: 3250, count: 12 }).text,
+        "อาหาร/เครื่องดื่ม 1–30 พ.ย.: จ่ายไป 3,250 บาท (12 รายการ)" + FOOT);
+    assert.equal(sumAnswer({ from: "2026-11-01", to: "2026-11-30", today: T, type: "income", category: null, total: 15000, count: 1 }).text,
+        "รายรับ 1–30 พ.ย.: ได้รับ 15,000 บาท (1 รายการ)" + FOOT);
+    assert.equal(sumAnswer({ from: "2026-11-24", to: "2026-11-30", today: T, type: "expense", category: "travel", total: 0, count: 0 }).text,
+        "ยังไม่มีรายจ่ายหมวดเดินทางช่วง 24–30 พ.ย." + FOOT);
+    assert.equal(topAnswer({ from: "2026-11-01", to: "2026-11-30", today: T, type: "expense",
+        ranked: [{ category: "food", total: 3250 }, { category: "housing", total: 3000 }] }).text,
+        "1–30 พ.ย. ใช้เยอะสุด\n1) อาหาร/เครื่องดื่ม 3,250 บาท\n2) ค่าที่พัก 3,000 บาท" + FOOT);
+    assert.equal(topAnswer({ from: "2026-11-01", to: "2026-11-30", today: T, type: "income", ranked: [] }).text,
+        "ยังไม่มีรายรับช่วง 1–30 พ.ย." + FOOT);
+    assert.match(str(questionUnavailable(WEB)), /ตอนนี้ยังตอบคำถามนี้ไม่ได้ ลองพิมพ์ “สรุป” หรือดูในเว็บ/);
+    assert.match(str(questionUnavailable(WEB)), /https:\/\/app\.test\/dashboard/);
+    assert.equal(questionScope().text,
+        "ตอนนี้ถามได้แค่ยอดรวมตามช่วงเวลาหรือหมวด หมวดที่ใช้เยอะสุด และงบเดือนนี้ เช่น “เดือนนี้ค่ากินเท่าไหร่”");
+    assert.match(helpMessage().text, /ถามได้ เช่น “เดือนนี้ค่ากินเท่าไหร่”/);
 });

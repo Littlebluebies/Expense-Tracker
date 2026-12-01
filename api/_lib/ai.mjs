@@ -1,7 +1,7 @@
 // อ่านข้อความรายรับ-รายจ่ายด้วย Gemini แล้วตรวจผลก่อนส่งต่อให้ bot
 import { MAX_ITEMS, MAX_AMOUNT, MAX_NOTE } from "./parse.mjs";
 import { CATEGORIES, isCategory, typeOf } from "./categories.mjs";
-import { isValidYmd } from "./thaiDate.mjs";
+import { isValidYmd, addDays } from "./thaiDate.mjs";
 
 export const GEMINI_URL = (model) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
@@ -117,5 +117,97 @@ export function createAiParser({ apiKey, model, imageModel = model, fetchImpl = 
         if (imageModel === model) return call(model, input, today, imageTimeoutMs);
         // ponytail: สำรองแค่ 1 ชั้น (imageModel -> model) รวมรอไม่เกิน ~20 วินาที
         return (await call(imageModel, input, today, imageTimeoutMs, "low")) ?? call(model, input, today, timeoutMs);
+    };
+}
+
+const WEEKDAYS = ["วันอาทิตย์", "วันจันทร์", "วันอังคาร", "วันพุธ", "วันพฤหัสบดี", "วันศุกร์", "วันเสาร์"];
+const DATE_RANGE = {
+    from: { type: "STRING", description: "วันเริ่มต้น YYYY-MM-DD" },
+    to: { type: "STRING", description: "วันสิ้นสุด YYYY-MM-DD (ไม่เกินวันนี้)" },
+};
+const CATEGORY_PROP = { type: "STRING", nullable: true, enum: CATEGORIES.map((c) => c.key) };
+
+export const QUESTION_FUNCTIONS = [
+    {
+        name: "sumTransactions",
+        description: "รวมยอดรายรับหรือรายจ่ายในช่วงวันที่ (กรองตามหมวดได้)",
+        parameters: {
+            type: "OBJECT",
+            properties: { ...DATE_RANGE, type: { type: "STRING", enum: ["expense", "income"] }, category: CATEGORY_PROP },
+            required: ["from", "to", "type"],
+        },
+    },
+    {
+        name: "topCategories",
+        description: "จัดอันดับหมวดที่มียอดมากที่สุดในช่วงวันที่ ของรายจ่ายหรือรายรับ",
+        parameters: {
+            type: "OBJECT",
+            properties: { ...DATE_RANGE, type: { type: "STRING", enum: ["expense", "income"], description: "expense = รายจ่าย, income = รายรับ" } },
+            required: ["from", "to", "type"],
+        },
+    },
+    { name: "budgetStatus", description: "ดูสถานะงบประมาณของเดือนนี้" },
+    { name: "cannotAnswer", description: "ตอบไม่ได้ เช่น คำถามเปรียบเทียบ หรือไม่เกี่ยวกับรายรับ-รายจ่าย" },
+];
+
+// ช่วงเวลาที่คำนวณในโค้ด (สัปดาห์เริ่มวันจันทร์) เพื่อไม่ให้โมเดลคิดวันเอง
+function questionRanges(today) {
+    const monthStart = `${today.slice(0, 7)}-01`;
+    const prevEnd = addDays(monthStart, -1);
+    const sinceMonday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
+    const monday = addDays(today, -sinceMonday);
+    return { yesterday: addDays(today, -1), monday, prevMonday: addDays(monday, -7), prevSunday: addDays(monday, -1), monthStart, prevStart: `${prevEnd.slice(0, 8)}01`, prevEnd };
+}
+
+export const buildQuestionPrompt = (today) => {
+    const r = questionRanges(today);
+    return `คุณคือผู้ช่วยตอบคำถามเกี่ยวกับรายรับ-รายจ่ายของผู้ใช้ เลือกเรียกฟังก์ชันที่เหมาะสมเพียงหนึ่งฟังก์ชัน
+วันนี้คือ ${WEEKDAYS[new Date(`${today}T12:00:00+07:00`).getUTCDay()]}ที่ ${today}
+หมวดที่ใช้ได้ (key: ชื่อหมวด):
+${CATEGORIES.map((c) => `- ${c.key}: ${c.label}`).join("\n")}
+กติกาช่วงเวลา (รูปแบบ YYYY-MM-DD):
+- วันนี้ = ${today}
+- เมื่อวาน = ${r.yesterday}
+- อาทิตย์นี้ = ${r.monday} ถึง ${today}
+- อาทิตย์ก่อน = ${r.prevMonday} ถึง ${r.prevSunday}
+- เดือนนี้ = ${r.monthStart} ถึง ${today}
+- เดือนก่อน = ${r.prevStart} ถึง ${r.prevEnd}
+- เดือน X ที่ไม่ระบุปี = เดือน X ครั้งล่าสุดที่ไม่เกินวันนี้ (ถ้าเป็นเดือนนี้ ให้ถึงวันนี้)
+- ไม่ระบุช่วงเวลา = เดือนนี้
+- to ต้องไม่เกินวันนี้
+กติกาเลือกฟังก์ชัน:
+- คำถามเกี่ยวกับงบประมาณ -> budgetStatus
+- คำถามเปรียบเทียบ หรือไม่เกี่ยวกับรายรับ-รายจ่าย -> cannotAnswer`;
+};
+
+// คืนฟังก์ชัน (text, today) => { name, args } | null — คืน functionCall ตัวแรกตามที่ Gemini เลือก (ไม่ตรวจ args)
+// ไม่ throw และไม่ log ข้อความ/args/ผลลัพธ์
+export function createAiQuestion({ apiKey, model, fetchImpl = fetch, timeoutMs = 8000, log = console.warn }) {
+    return async (text, today) => {
+        try {
+            const res = await fetchImpl(GEMINI_URL(model), {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+                body: JSON.stringify({
+                    systemInstruction: { parts: [{ text: buildQuestionPrompt(today) }] },
+                    contents: [{ role: "user", parts: [{ text }] }],
+                    tools: [{ functionDeclarations: QUESTION_FUNCTIONS }],
+                    toolConfig: { functionCallingConfig: { mode: "ANY" } },
+                }),
+                signal: AbortSignal.timeout(timeoutMs),
+            });
+            if (!res.ok) {
+                log("gemini http", res.status);
+                return null;
+            }
+            const data = await res.json();
+            const parts = data?.candidates?.[0]?.content?.parts;
+            const call = Array.isArray(parts) ? parts.find((p) => p?.functionCall)?.functionCall : null;
+            if (!call || typeof call.name !== "string") return null;
+            return { name: call.name, args: call.args ?? {} };
+        } catch (err) {
+            log("gemini error", err?.name);
+            return null;
+        }
     };
 }
