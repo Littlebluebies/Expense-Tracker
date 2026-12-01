@@ -25,7 +25,9 @@
 
 ### ดูวิดีโอ 40 วินาที
 
-https://github.com/user-attachments/assets/df0bb4ef-e765-4d71-9c65-d305e502586e
+<div align="center">
+  <video src="https://github.com/user-attachments/assets/df0bb4ef-e765-4d71-9c65-d305e502586e" width="320" controls></video>
+</div>
 
 
 ### AI ช่วยอ่านสิ่งที่พิมพ์แบบภาษาพูดและรูปสลิป
