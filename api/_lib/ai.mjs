@@ -119,3 +119,78 @@ export function createAiParser({ apiKey, model, imageModel = model, fetchImpl = 
         return (await call(imageModel, input, today, imageTimeoutMs, "low")) ?? call(model, input, today, timeoutMs);
     };
 }
+
+const WEEKDAYS = ["วันอาทิตย์", "วันจันทร์", "วันอังคาร", "วันพุธ", "วันพฤหัสบดี", "วันศุกร์", "วันเสาร์"];
+const DATE_RANGE = {
+    from: { type: "STRING", description: "วันเริ่มต้น YYYY-MM-DD" },
+    to: { type: "STRING", description: "วันสิ้นสุด YYYY-MM-DD (ไม่เกินวันนี้)" },
+};
+const CATEGORY_PROP = { type: "STRING", nullable: true, enum: CATEGORIES.map((c) => c.key) };
+
+export const QUESTION_FUNCTIONS = [
+    {
+        name: "sumTransactions",
+        description: "รวมยอดรายรับหรือรายจ่ายในช่วงวันที่ (กรองตามหมวดได้)",
+        parameters: {
+            type: "OBJECT",
+            properties: { ...DATE_RANGE, type: { type: "STRING", enum: ["expense", "income"] }, category: CATEGORY_PROP },
+            required: ["from", "to", "type"],
+        },
+    },
+    {
+        name: "topCategories",
+        description: "จัดอันดับหมวดที่ใช้จ่ายมากที่สุดในช่วงวันที่",
+        parameters: { type: "OBJECT", properties: { ...DATE_RANGE }, required: ["from", "to"] },
+    },
+    { name: "budgetStatus", description: "ดูสถานะงบประมาณของเดือนนี้" },
+    { name: "cannotAnswer", description: "ตอบไม่ได้ เช่น คำถามเปรียบเทียบ หรือไม่เกี่ยวกับรายรับ-รายจ่าย" },
+];
+
+export const buildQuestionPrompt = (today) => `คุณคือผู้ช่วยตอบคำถามเกี่ยวกับรายรับ-รายจ่ายของผู้ใช้ เลือกเรียกฟังก์ชันที่เหมาะสมเพียงหนึ่งฟังก์ชัน
+วันนี้คือ ${WEEKDAYS[new Date(`${today}T12:00:00+07:00`).getUTCDay()]}ที่ ${today}
+หมวดที่ใช้ได้ (key: ชื่อหมวด):
+${CATEGORIES.map((c) => `- ${c.key}: ${c.label}`).join("\n")}
+กติกาช่วงเวลา (รูปแบบ YYYY-MM-DD):
+- วันนี้ = ${today}
+- เมื่อวาน = วันก่อนวันนี้ 1 วัน
+- อาทิตย์นี้ = วันจันทร์ของสัปดาห์นี้ ถึงวันนี้
+- อาทิตย์ก่อน = วันจันทร์ถึงวันอาทิตย์ของสัปดาห์ก่อนหน้า
+- เดือนนี้ = วันที่ 1 ของเดือนนี้ ถึงวันนี้
+- เดือนก่อน = ทั้งเดือนก่อนหน้า (วันที่ 1 ถึงวันสุดท้าย)
+- ไม่ระบุช่วงเวลา = เดือนนี้
+- to ต้องไม่เกินวันนี้
+กติกาเลือกฟังก์ชัน:
+- คำถามเกี่ยวกับงบประมาณ -> budgetStatus
+- คำถามเปรียบเทียบ หรือไม่เกี่ยวกับรายรับ-รายจ่าย -> cannotAnswer`;
+
+// คืนฟังก์ชัน (text, today) => { name, args } | null — คืน functionCall ตัวแรกตามที่ Gemini เลือก (ไม่ตรวจ args)
+// ไม่ throw และไม่ log ข้อความ/args/ผลลัพธ์
+export function createAiQuestion({ apiKey, model, fetchImpl = fetch, timeoutMs = 8000, log = console.warn }) {
+    return async (text, today) => {
+        try {
+            const res = await fetchImpl(GEMINI_URL(model), {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+                body: JSON.stringify({
+                    systemInstruction: { parts: [{ text: buildQuestionPrompt(today) }] },
+                    contents: [{ role: "user", parts: [{ text }] }],
+                    tools: [{ functionDeclarations: QUESTION_FUNCTIONS }],
+                    toolConfig: { functionCallingConfig: { mode: "ANY" } },
+                }),
+                signal: AbortSignal.timeout(timeoutMs),
+            });
+            if (!res.ok) {
+                log("gemini http", res.status);
+                return null;
+            }
+            const data = await res.json();
+            const parts = data?.candidates?.[0]?.content?.parts;
+            const call = Array.isArray(parts) ? parts.find((p) => p?.functionCall)?.functionCall : null;
+            if (!call || typeof call.name !== "string") return null;
+            return { name: call.name, args: call.args ?? {} };
+        } catch (err) {
+            log("gemini error", err?.name);
+            return null;
+        }
+    };
+}
