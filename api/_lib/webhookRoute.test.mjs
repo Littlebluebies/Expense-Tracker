@@ -107,3 +107,40 @@ test("an injected ai parser is passed through to the bot and used for text the r
     assert.equal(res.status, 200);
     assert.equal(calls, 1);
 });
+
+test("an image event fetches the image, shows loading, and replies with the AI-read card", async () => {
+    const store = createFakeStore({ links: { U1: { userId: "u1" } } });
+    const CONTENT = "https://api-data.line.me/v2/bot/message/img1/content";
+    const LOADING = "https://api.line.me/v2/bot/chat/loading/start";
+    const calls = [];
+    const fetchImpl = async (url, init = {}) => {
+        calls.push({ url: String(url), body: init.body === undefined ? "" : String(init.body) });
+        if (String(url) === CONTENT) return new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { "Content-Type": "image/jpeg" } });
+        if (String(url) === LOADING) return new Response("{}", { status: 202 });
+        if (String(url) === REPLY) return new Response("{}", { status: 200 });
+        return new Response("not found", { status: 404 });
+    };
+    let seen = null;
+    const ai = async (input) => {
+        seen = input;
+        return { date: "2026-10-14", items: [{ amount: 120, type: "expense", category: "food", note: "ร้านอาหาร" }] };
+    };
+    const h = createWebhookHandler({
+        channelSecret: SECRET,
+        accessToken: "tok",
+        store,
+        limits: { perMinute: 20, perDay: 300, aiPerDay: 20 },
+        ai,
+        fetchImpl,
+        clock: () => NOW,
+    });
+    const event = { type: "message", replyToken: "r1", source: { type: "user", userId: "U1" }, message: { type: "image", id: "img1" } };
+    const res = await h(request(JSON.stringify({ events: [event] })));
+    assert.equal(res.status, 200);
+    assert.ok(calls.some((c) => c.url === CONTENT));
+    assert.ok(calls.some((c) => c.url === LOADING && c.body.includes("U1")));
+    assert.ok(seen?.image, "ai received the image");
+    const reply = calls.find((c) => c.url === REPLY);
+    assert.ok(reply, "a reply was sent");
+    assert.match(reply.body, /อ่านด้วย AI/);
+});
