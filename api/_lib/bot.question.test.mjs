@@ -124,3 +124,13 @@ test("colloquial entry without a question cue still goes to the entry parser", a
     assert.equal(ask.calls, 0);
     assert.equal(ai.calls, 1);
 });
+
+test("a question with a number in it still goes to ask, not to a draft", async () => {
+    for (const t of ["2 อาทิตที่แล้วค่ากินทั้งหมดเท่าไหร่", "ปี 2026 ใช้อะไรเยอะสุด"]) {
+        const store = seeded();
+        const ask = fakeAsk(SUM);
+        await run(store, text(t), { ask });
+        assert.equal(ask.calls, 1, t);
+        assert.equal(store.drafts.size, 0, t);
+    }
+});

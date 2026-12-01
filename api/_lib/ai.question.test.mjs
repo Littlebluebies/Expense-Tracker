@@ -113,3 +113,9 @@ test("question prompt gives concrete computed ranges", () => {
     assert.ok(buildQuestionPrompt("2027-01-15").includes("เดือนก่อน = 2026-12-01 ถึง 2026-12-31"));
     assert.ok(buildQuestionPrompt("2026-03-02").includes("เดือนก่อน = 2026-02-01 ถึง 2026-02-28"));
 });
+
+test("prompt gives code-computed rolling ranges for N days/weeks back", () => {
+    const p = buildQuestionPrompt("2026-12-01");
+    assert.ok(p.includes("7 วันที่ผ่านมา = 2026-11-25 ถึง 2026-12-01"));
+    assert.ok(p.includes("2 อาทิตย์ที่ผ่านมา = 2026-11-18 ถึง 2026-12-01"));
+});
