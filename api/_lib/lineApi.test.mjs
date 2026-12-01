@@ -57,6 +57,22 @@ test("fetchContent returns null on HTTP error, thrown fetch, or a body over 5 MB
     assert.equal(await fetchContent("m", "t", noLen), null);
 });
 
+test("fetchContent passes an abort signal and returns null on timeout", async () => {
+    let seen;
+    const hang = (url, init) => new Promise((_, reject) => {
+        seen = init.signal;
+        init.signal.addEventListener("abort", () => reject(init.signal.reason));
+    });
+    const keepAlive = setTimeout(() => {}, 1000); // AbortSignal.timeout ไม่ค้าง event loop
+    assert.equal(await fetchContent("m", "t", hang, 20), null);
+    clearTimeout(keepAlive);
+    assert.ok(seen instanceof AbortSignal);
+});
+
+test("fetchContent returns null on an empty body", async () => {
+    assert.equal(await fetchContent("m", "t", async () => new Response(Buffer.alloc(0), { status: 200 })), null);
+});
+
 test("startLoading posts the chat id and never throws", async () => {
     const calls = [];
     await startLoading("U1", "tok", async (url, init) => { calls.push({ url, init }); return new Response("{}", { status: 202 }); });

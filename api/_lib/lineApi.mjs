@@ -22,16 +22,17 @@ export async function replyMessage(replyToken, messages, accessToken, fetchImpl 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 // ดึงรูปที่ผู้ใช้ส่งมา: คืน null ทุกกรณีที่อ่านไม่ได้หรือใหญ่เกิน ห้าม throw และห้าม log ข้อมูลรูป
-export async function fetchContent(messageId, accessToken, fetchImpl = fetch) {
+export async function fetchContent(messageId, accessToken, fetchImpl = fetch, timeoutMs = 5000) {
     try {
         const res = await fetchImpl(`https://api-data.line.me/v2/bot/message/${messageId}/content`, {
             headers: { Authorization: `Bearer ${accessToken}` },
+            signal: AbortSignal.timeout(timeoutMs), // ค้างเกินกำหนด -> abort แล้ว catch คืน null
         });
         if (!res.ok) return null;
         if (Number(res.headers.get("content-length")) > MAX_IMAGE_BYTES) return null;
         const bytes = Buffer.from(await res.arrayBuffer());
         // header อาจไม่มี/ไม่จริง -> เช็กขนาดจริงอีกครั้ง
-        if (bytes.length > MAX_IMAGE_BYTES) return null;
+        if (bytes.length === 0 || bytes.length > MAX_IMAGE_BYTES) return null;
         return { bytes, mimeType: res.headers.get("content-type") || "image/jpeg" };
     } catch {
         return null;
