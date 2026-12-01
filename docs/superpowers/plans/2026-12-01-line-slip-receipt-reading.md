@@ -12,6 +12,10 @@
 
 ## Global Constraints
 
+- ค่า LINE API ตรวจกับเอกสารทางการแล้ว (2026-12-01):
+  - ดึงรูป: `GET https://api-data.line.me/v2/bot/message/{messageId}/content` (developers.line.biz/en/docs/messaging-api/receiving-messages/) LINE ลบเนื้อหาที่ผู้ใช้ส่งเองหลังผ่านไประยะหนึ่ง ดึงไม่ได้ให้ถือว่าอ่านไม่ออก
+  - loading: `POST https://api.line.me/v2/bot/chat/loading/start` body `{ chatId, loadingSeconds }` โดย `loadingSeconds` อยู่ในช่วง 5–60, ใช้ได้เฉพาะแชท 1:1 และหายเองเมื่อบอทตอบ (developers.line.biz/en/docs/messaging-api/use-loading-indicator/)
+
 - ไม่เพิ่ม dependency, ใช้ LINE **reply** อย่างเดียว ห้ามใช้ push
 - ไม่เก็บรูปที่ไหนเลย และไม่ log รูป ข้อความในรูป หรือผลจาก AI (log ได้เฉพาะ HTTP status หรือ `err.name`)
 - เพดานรูป **5 MB** (`5 * 1024 * 1024` bytes), timeout AI สำหรับรูป **15000 ms** (ฟีเจอร์ข้อความยัง 8000 ms)
@@ -44,7 +48,7 @@
 - Produces:
   - `MAX_IMAGE_BYTES = 5 * 1024 * 1024`
   - `fetchContent(messageId, accessToken, fetchImpl = fetch) -> Promise<{ bytes: Buffer, mimeType: string } | null>` GET `https://api-data.line.me/v2/bot/message/${messageId}/content` พร้อม `Authorization: Bearer <token>` คืน `null` เมื่อ HTTP ไม่ ok, `Content-Length` > `MAX_IMAGE_BYTES`, bytes จริง > `MAX_IMAGE_BYTES` หรือ throw **ห้าม throw** และ `mimeType` มาจาก header `Content-Type` (ไม่มีให้ใช้ `image/jpeg`)
-  - `startLoading(chatId, accessToken, fetchImpl = fetch) -> Promise<void>` POST `https://api.line.me/v2/bot/chat/loading/start` body `{ chatId, loadingSeconds: 20 }` **ห้าม throw** (ตรวจ endpoint และค่า `loadingSeconds` ที่อนุญาตกับเอกสาร LINE Messaging API ปัจจุบันก่อนเขียน ถ้าเข้าเอกสารไม่ได้ ให้ใช้ค่านี้แล้วบอกในรายงาน)
+  - `startLoading(chatId, accessToken, fetchImpl = fetch) -> Promise<void>` POST `https://api.line.me/v2/bot/chat/loading/start` body `{ chatId, loadingSeconds: 20 }` **ห้าม throw** และใช้ได้เฉพาะแชท 1:1 (`chatId` = user ID ของ LINE) ซึ่งตรงกับที่บอทตอบเฉพาะแชท 1:1 อยู่แล้ว
 
 - [ ] **Step 1: เขียนเทสต์ที่ fail** (ใช้ fetchImpl เขียนเองที่คืน `new Response(Buffer, { headers })` เพราะ `fakeFetch` คืนแต่ JSON)
 
