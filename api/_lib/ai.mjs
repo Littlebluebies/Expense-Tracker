@@ -26,10 +26,13 @@ const RESPONSE_SCHEMA = {
     required: ["date", "items"],
 };
 
-const buildPrompt = (today) => `คุณคือผู้ช่วยอ่านข้อความบันทึกรายรับ-รายจ่ายภาษาไทย แล้วตอบเป็น JSON ตามโครงสร้างที่กำหนดเท่านั้น
-วันนี้คือ ${today}
+// ส่วนหัว prompt ที่ใช้ร่วมกันทั้งข้อความและรูป: วันนี้ + รายชื่อหมวด
+const promptHead = (today) => `วันนี้คือ ${today}
 หมวดที่ใช้ได้ (key: ชื่อหมวด):
-${CATEGORIES.map((c) => `- ${c.key}: ${c.label}`).join("\n")}
+${CATEGORIES.map((c) => `- ${c.key}: ${c.label}`).join("\n")}`;
+
+const buildPrompt = (today) => `คุณคือผู้ช่วยอ่านข้อความบันทึกรายรับ-รายจ่ายภาษาไทย แล้วตอบเป็น JSON ตามโครงสร้างที่กำหนดเท่านั้น
+${promptHead(today)}
 กติกา:
 - ถ้ามีการหารจ่ายกัน ให้ใช้เฉพาะส่วนของผู้ใช้เป็น amount และบอกการหารไว้ใน note เช่น "ชาบู (หาร 4)"
 - ตัวเลขที่เขียนเป็นคำให้แปลงเป็นตัวเลข เช่น "พันสอง" = 1200
@@ -38,6 +41,19 @@ ${CATEGORIES.map((c) => `- ${c.key}: ${c.label}`).join("\n")}
 - วันที่แบบ 5/11 คือ วัน/เดือน (day/month) ไม่ใช่ เดือน/วัน
 - ปีพุทธศักราช (เลขปีมากกว่า 2400) ให้ลบ 543 เป็นปี ค.ศ.
 - date ใส่เฉพาะเมื่อข้อความระบุวัน (รูปแบบ YYYY-MM-DD) ถ้าไม่ระบุให้เป็น null`;
+
+const buildImagePrompt = (today) => `คุณคือผู้ช่วยอ่านรูปสลิปโอนเงินหรือใบเสร็จภาษาไทย แล้วตอบเป็น JSON ตามโครงสร้างที่กำหนดเท่านั้น
+${promptHead(today)}
+กติกา:
+- ภาพเป็นสลิปโอนเงินหรือใบเสร็จ ให้คืน items เพียง 1 รายการ เป็นยอดรวมทั้งหมด (type เป็น "expense")
+- สลิปโอนเงิน: note คือ "โอนให้ <ชื่อผู้รับ>"
+- ใบเสร็จ: note คือชื่อร้าน
+- ห้ามคัดลอกเลขบัญชีลงใน note
+- date คือวันที่ที่ปรากฏในภาพ (รูปแบบ YYYY-MM-DD) ปีพุทธศักราช (เลขปีมากกว่า 2400) ให้ลบ 543 เป็นปี ค.ศ.
+- วันที่ภาษาไทยอย่าง "1 ธ.ค. 69" คือ 2026-12-01
+- ถ้าไม่เห็นวันที่ในภาพให้ date เป็น null
+- ถ้าไม่แน่ใจหมวด ให้ใส่ category เป็น null
+- ถ้าภาพไม่ใช่สลิปหรือใบเสร็จ ให้คืน items เป็น []`;
 
 // ตรวจผลจาก AI: คืน null ถ้ารูปทรงผิด, ทิ้งรายการที่ใช้ไม่ได้
 export function validateAiResult(raw, today) {
@@ -61,22 +77,25 @@ function validDate(date, today) {
     return date;
 }
 
-// คืนฟังก์ชัน (text, today) => ผลลัพธ์ | null — ไม่ throw และไม่ log ข้อความผู้ใช้
-export function createAiParser({ apiKey, model, fetchImpl = fetch, timeoutMs = 8000, log = console.warn }) {
-    return async (text, today) => {
+// คืนฟังก์ชัน (input, today) => ผลลัพธ์ | null — input เป็นข้อความ หรือ { image: { bytes, mimeType } }
+// ไม่ throw และไม่ log ข้อความ/รูป/ผลลัพธ์
+export function createAiParser({ apiKey, model, fetchImpl = fetch, timeoutMs = 8000, imageTimeoutMs = 15000, log = console.warn }) {
+    return async (input, today) => {
         try {
+            const image = typeof input === "string" ? null : input?.image;
+            const part = image ? { inlineData: { mimeType: image.mimeType, data: image.bytes.toString("base64") } } : { text: input };
             const res = await fetchImpl(GEMINI_URL(model), {
                 method: "POST",
                 headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
                 body: JSON.stringify({
-                    systemInstruction: { parts: [{ text: buildPrompt(today) }] },
-                    contents: [{ role: "user", parts: [{ text }] }],
+                    systemInstruction: { parts: [{ text: image ? buildImagePrompt(today) : buildPrompt(today) }] },
+                    contents: [{ role: "user", parts: [part] }],
                     generationConfig: { responseMimeType: "application/json", responseSchema: RESPONSE_SCHEMA },
                 }),
-                signal: AbortSignal.timeout(timeoutMs),
+                signal: AbortSignal.timeout(image ? imageTimeoutMs : timeoutMs),
             });
             if (!res.ok) {
-                log("gemini http", res.status); // log เฉพาะสถานะ ไม่ log ข้อความ/ผลลัพธ์
+                log("gemini http", res.status); // log เฉพาะสถานะ ไม่ log ข้อความ/รูป/ผลลัพธ์
                 return null;
             }
             const data = await res.json();

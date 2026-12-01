@@ -1,4 +1,4 @@
-import { replyMessage, verifySignature } from "./lineApi.mjs";
+import { fetchContent, replyMessage, startLoading as lineStartLoading, verifySignature } from "./lineApi.mjs";
 import { handleEvent } from "./bot.mjs";
 import { MSG, textMessage } from "./messages.mjs";
 
@@ -22,7 +22,15 @@ export function createWebhookHandler({ channelSecret, accessToken, store, limits
             // ไม่ใส่ข้อความของผู้ใช้หรือ token ลง log
             let messages;
             try {
-                messages = await handleEvent(event, { store, now: clock(), limits, webUrl, ai });
+                messages = await handleEvent(event, {
+                    store,
+                    now: clock(),
+                    limits,
+                    webUrl,
+                    ai,
+                    getImage: (messageId) => fetchContent(messageId, accessToken, fetchImpl),
+                    startLoading: (chatId) => lineStartLoading(chatId, accessToken, fetchImpl),
+                });
             } catch (err) {
                 console.error("LINE event failed:", err?.message);
                 messages = [textMessage(MSG.systemError)];

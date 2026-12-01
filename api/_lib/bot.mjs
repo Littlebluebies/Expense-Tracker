@@ -17,7 +17,8 @@ const POLITE = /ครับ|คับ|ค่ะ|คะ|ค่า|นะ|จ้�
 const politeOnly = (tail) => !tail || tail.replace(POLITE, "") === "";
 
 // event หนึ่งตัวจาก webhook -> ข้อความที่จะตอบ ([] = ไม่ตอบ)
-// deps = { store, now, limits, webUrl, ai } (store ดู interface ใน testing/fakes.mjs และ store.mjs)
+// deps = { store, now, limits, webUrl, ai, getImage?, startLoading? }
+// getImage(messageId) -> { bytes, mimeType } | null, startLoading(lineUserId) -> Promise<void> (store ดู interface ใน testing/fakes.mjs และ store.mjs)
 export async function handleEvent(event, deps) {
     const { store, now, limits, webUrl } = deps;
     // ตอบเฉพาะแชท 1:1 ในกลุ่ม/ห้อง ข้อความตอบกลับ (รายการ ยอดสรุป) จะโผล่ให้สมาชิกทุกคนเห็น
@@ -25,7 +26,8 @@ export async function handleEvent(event, deps) {
     const lineUserId = event?.source?.userId;
     if (!lineUserId || !event.replyToken) return [];
     const isText = event.type === "message" && event.message?.type === "text";
-    if (!isText && event.type !== "postback" && event.type !== "follow") return [];
+    const isImage = event.type === "message" && event.message?.type === "image";
+    if (!isText && !isImage && event.type !== "postback" && event.type !== "follow") return [];
 
     const link = await store.findLink(lineUserId);
     if (event.type === "follow") return [welcomeMessage(Boolean(link), webUrl)];
@@ -40,6 +42,7 @@ export async function handleEvent(event, deps) {
         if (decision === "silent") return [];
         if (decision !== "ok") return [limitMessage(decision, webUrl)];
     }
+    if (isImage) return onImage(event, ctx);
     return isText ? onText(event, ctx) : onPostback(event, pb, ctx);
 }
 
@@ -63,10 +66,7 @@ async function onText(event, ctx) {
                 const r = await ai(text, today);
                 if (r && r.items.length) {
                     // วันที่นำหน้าที่กฎอ่านได้ชนะ AI; พจนานุกรมส่วนตัวชนะหมวดจาก AI
-                    const items = r.items.map((it) => {
-                        const m = matchCategory(it.note, personal);
-                        return m.source === "personal" ? { ...it, category: m.category, type: typeOf(m.category) } : it;
-                    });
+                    const items = applyPersonal(r.items, personal);
                     parsed = { date: parsed.date ?? r.date, items, ignored: null };
                     source = "ai";
                 }
@@ -77,8 +77,22 @@ async function onText(event, ctx) {
     }
     if (parsed.items.length === 0) return [helpMessage(MSG.noAmount)];
 
+    return startDraft(event.message.id, parsed, source, ctx);
+}
+
+// พจนานุกรมส่วนตัวชนะหมวดจาก AI
+function applyPersonal(items, personal) {
+    return items.map((it) => {
+        const m = matchCategory(it.note, personal);
+        return m.source === "personal" ? { ...it, category: m.category, type: typeOf(m.category) } : it;
+    });
+}
+
+// สร้าง draft แล้วถามวัน หรือบันทึกเลยถ้ารู้วัน (ใช้ร่วมกันระหว่างข้อความและรูป)
+async function startDraft(id, parsed, source, ctx) {
+    const { store, uid, today, now } = ctx;
     await store.deleteExpiredDrafts(uid, now);
-    const id = event.message.id; // LINE ส่ง event ซ้ำ -> id เดิม -> createDraft คืน false
+    // LINE ส่ง event ซ้ำ -> id เดิม -> createDraft คืน false
     const draft = {
         userId: uid,
         date: null,
@@ -93,6 +107,29 @@ async function onText(event, ctx) {
     if (!(await store.createDraft(id, draft))) return [];
     if (!parsed.date) return [dateCard(id, draft, today)];
     return commitDate(id, draft, parsed.date, ctx);
+}
+
+// ---------- รูปสลิป/ใบเสร็จ ----------
+
+async function onImage(event, ctx) {
+    const { store, uid, today, ai, getImage, limits, startLoading } = ctx;
+    if (!ai || !getImage) return [textMessage(MSG.imageNoAi)];
+    let r;
+    try {
+        if (!(await store.consumeAiQuota(uid, { today, limit: limits.aiPerDay }))) return [textMessage(MSG.imageQuota)];
+        try {
+            await startLoading?.(event.source.userId);
+        } catch {
+            // แอนิเมชันรอพัง ไม่กระทบการอ่านรูป
+        }
+        const image = await getImage(event.message.id);
+        r = image ? await ai({ image }, today) : null;
+    } catch {
+        r = null; // ไม่ log รูป/ผลจาก AI
+    }
+    if (!r || r.items?.length !== 1) return [textMessage(MSG.imageUnreadable)];
+    const personal = await store.getWords(uid);
+    return startDraft(event.message.id, { date: r.date, items: applyPersonal(r.items, personal), ignored: null }, "ai", ctx);
 }
 
 async function monthSummary({ store, uid, today, webUrl }) {
