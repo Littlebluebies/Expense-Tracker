@@ -117,7 +117,14 @@ test("polite-only or emoji-only tail does not call AI", async () => {
         assert.equal(ai.calls, 0, t);
         assert.equal(store.aiQuotaCalls, 0, t);
         assert.equal(onlyDraft(store).items[0].amount, t.includes("ชาบู") ? 300 : 50);
+        assert.equal(onlyDraft(store).ignored, null, t); // ไม่ขึ้นบรรทัด "ไม่ได้บันทึก" สำหรับคำลงท้าย
     }
+});
+
+test("a meaningful tail still shows the not-saved line when AI is off", async () => {
+    const store = linkedStore();
+    await run(store, text("ค่าข้าว 50 หารกัน"));
+    assert.equal(onlyDraft(store).ignored, "หารกัน");
 });
 
 test("personal category wins over AI category", async () => {

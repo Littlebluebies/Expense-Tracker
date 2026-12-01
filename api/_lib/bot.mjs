@@ -83,7 +83,7 @@ async function onText(event, ctx) {
         userId: uid,
         date: null,
         status: "awaitingDate",
-        ignored: parsed.ignored,
+        ignored: politeOnly(parsed.ignored) ? null : parsed.ignored, // ซ่อนคำลงท้ายอย่าง "ครับ"
         items: parsed.items.map((it) => ({ ...it, state: "pending", txId: null })),
         createdAt: now,
         expiresAt: new Date(now.getTime() + DRAFT_TTL_MS),
