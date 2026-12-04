@@ -16,6 +16,7 @@ export const readLimits = (env = process.env) => ({
     perMinute: intOr(env.LINE_LIMIT_PER_MINUTE, 20),
     perDay: intOr(env.LINE_LIMIT_PER_DAY, 300),
     aiPerDay: intOr(env.LINE_AI_LIMIT_PER_DAY, 20),
+    aiGlobalPerDay: intOr(env.LINE_AI_LIMIT_GLOBAL_PER_DAY, 500),
 });
 
 export const config = {

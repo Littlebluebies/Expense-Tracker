@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-    MSG, baht, categoryQuickReply, dateCard, errorText, fixItemsQuickReply, helpMessage, limitMessage,
+    MSG, aiOffMessage, consentCard, baht, categoryQuickReply, dateCard, errorText, fixItemsQuickReply, helpMessage, limitMessage,
     monthSummaryMessage, notLinkedMessage, periodLabel, questionScope, questionUnavailable, statusText, sumAnswer,
     summaryCard, topAnswer, welcomeMessage,
 } from "./messages.mjs";
@@ -185,4 +185,41 @@ test("question answer messages", () => {
     assert.equal(questionScope().text,
         "ตอนนี้ถามได้แค่ยอดรวมตามช่วงเวลาหรือหมวด หมวดที่ใช้เยอะสุด และงบเดือนนี้ เช่น “เดือนนี้ค่ากินเท่าไหร่”");
     assert.match(helpMessage().text, /ถามได้ เช่น “เดือนนี้ค่ากินเท่าไหร่”/);
+    assert.match(helpMessage().text, /พิมพ์ “ปิด AI” หรือ “เปิด AI”/);
+});
+
+test("consentCard asks for AI consent with yes/no postbacks", () => {
+    const card = consentCard();
+    assert.equal(card.altText, "ใช้ AI ช่วยอ่านไหม?");
+    const texts = findAll(card, (n) => n.type === "text").map((n) => n.text);
+    assert.deepEqual(texts, [
+        "ใช้ AI ช่วยอ่านไหม?",
+        "ข้อความหรือรูปที่บอทอ่านเองไม่ได้ จะถูกส่งให้ Google Gemini อ่าน บริการแบบฟรีอาจนำข้อมูลไปใช้ปรับปรุงบริการ บอทไม่เก็บรูป เปลี่ยนใจได้ทุกเมื่อ พิมพ์ “ปิด AI” หรือที่หน้าตั้งค่าของเว็บ",
+    ]);
+    const buttons = findAll(card, (n) => n.type === "button");
+    assert.equal(buttons.length, 2);
+    assert.equal(buttons[0].style, "primary");
+    assert.equal(buttons[0].action.label, "ใช้ AI");
+    assert.equal(buttons[0].action.data, "a=consent&v=yes");
+    assert.equal(buttons[1].style, "secondary");
+    assert.equal(buttons[1].action.label, "ไม่ใช้ AI");
+    assert.equal(buttons[1].action.data, "a=consent&v=no");
+});
+
+test("consent replies", () => {
+    assert.equal(MSG.consentYes, "เปิดใช้ AI แล้ว ส่งข้อความหรือรูปเดิมอีกครั้งได้เลย (พิมพ์ “ปิด AI” เพื่อปิดได้ทุกเมื่อ)");
+    assert.equal(MSG.consentNo, "ปิด AI แล้ว บอทจะอ่านด้วยกฎอย่างเดียว (พิมพ์ “เปิด AI” หรือเปิดที่หน้าตั้งค่าในเว็บ)");
+});
+
+test("aiOffMessage links to settings with kind-specific text", () => {
+    const web = "https://example.test";
+    const image = aiOffMessage(web, "image");
+    const question = aiOffMessage(web, "question");
+    assert.equal(image.altText, "ปิด AI อยู่ เลยอ่านรูปไม่ได้ เปิดได้ที่หน้าตั้งค่า หรือพิมพ์ยอดแทน เช่น ค่าข้าว 50");
+    assert.equal(question.altText, "ต้องเปิด AI ก่อนถึงจะถามยอดได้ เปิดได้ที่หน้าตั้งค่า หรือพิมพ์ “สรุป” ดูยอดเดือนนี้");
+    for (const m of [image, question]) {
+        const [b] = findAll(m, (n) => n.type === "button");
+        assert.equal(b.action.label, "เปิดเว็บ");
+        assert.equal(b.action.uri, "https://example.test/settings");
+    }
 });
