@@ -134,3 +134,12 @@ test("a question with a number in it still goes to ask, not to a draft", async (
         assert.equal(store.drafts.size, 0, t);
     }
 });
+
+test("สรุป + a period goes to ask; plain สรุป still shows the month card", async () => {
+    const store = seeded();
+    const ask = fakeAsk(SUM);
+    await run(store, text("สรุปค่าใช้จ่ายเมื่อวาน"), { ask });
+    assert.equal(ask.calls, 1);
+    await run(store, text("สรุป", "m2"), { ask });
+    assert.equal(ask.calls, 1);
+});

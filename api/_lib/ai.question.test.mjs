@@ -105,11 +105,11 @@ test("question prompt has a rule for named months without a year", () => {
 test("question prompt gives concrete computed ranges", () => {
     const p = buildQuestionPrompt("2026-12-01");
     for (const l of ["- วันนี้ = 2026-12-01", "- เมื่อวาน = 2026-11-30", "- อาทิตย์นี้ = 2026-11-30 ถึง 2026-12-01",
-        "- อาทิตย์ก่อน = 2026-11-23 ถึง 2026-11-29", "- เดือนนี้ = 2026-12-01 ถึง 2026-12-01", "- เดือนก่อน = 2026-11-01 ถึง 2026-11-30",
+        "- อาทิตย์ก่อน / อาทิตย์ที่แล้ว / สัปดาห์ที่แล้ว (ไม่มีตัวเลข) = 2026-11-23 ถึง 2026-11-29", "- เดือนนี้ = 2026-12-01 ถึง 2026-12-01", "- เดือนก่อน = 2026-11-01 ถึง 2026-11-30",
         "- ไม่ระบุช่วงเวลา = เดือนนี้", "- to ต้องไม่เกินวันนี้"]) assert.ok(p.includes(l), l);
     const sun = buildQuestionPrompt("2026-12-06");
     assert.ok(sun.includes("อาทิตย์นี้ = 2026-11-30 ถึง 2026-12-06"));
-    assert.ok(sun.includes("อาทิตย์ก่อน = 2026-11-23 ถึง 2026-11-29"));
+    assert.ok(sun.includes("สัปดาห์ที่แล้ว (ไม่มีตัวเลข) = 2026-11-23 ถึง 2026-11-29"));
     assert.ok(buildQuestionPrompt("2027-01-15").includes("เดือนก่อน = 2026-12-01 ถึง 2026-12-31"));
     assert.ok(buildQuestionPrompt("2026-03-02").includes("เดือนก่อน = 2026-02-01 ถึง 2026-02-28"));
 });
@@ -118,4 +118,11 @@ test("prompt gives code-computed rolling ranges for N days/weeks back", () => {
     const p = buildQuestionPrompt("2026-12-01");
     assert.ok(p.includes("7 วันที่ผ่านมา = 2026-11-25 ถึง 2026-12-01"));
     assert.ok(p.includes("2 อาทิตย์ที่ผ่านมา = 2026-11-18 ถึง 2026-12-01"));
+});
+
+test("prompt maps อาทิตย์ที่แล้ว and เมื่อวานซืน to concrete ranges", () => {
+    const p = buildQuestionPrompt("2026-12-04");
+    assert.ok(p.includes("อาทิตย์ก่อน / อาทิตย์ที่แล้ว / สัปดาห์ที่แล้ว (ไม่มีตัวเลข) = 2026-11-23 ถึง 2026-11-29"));
+    assert.ok(p.includes("เมื่อวานซืน = 2026-12-02"));
+    assert.ok(p.includes("สรุป"));
 });
