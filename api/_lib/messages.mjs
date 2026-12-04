@@ -27,6 +27,8 @@ export const MSG = {
     imageNoAi: "ตอนนี้ยังอ่านรูปไม่ได้ พิมพ์ยอดแทนได้เลย เช่น ค่าข้าว 50",
     imageQuota: "วันนี้ใช้ AI อ่านรูปครบแล้ว พิมพ์ยอดแทนได้เลย เช่น ค่าข้าว 50",
     imageUnreadable: "อ่านยอดจากรูปนี้ไม่ออก ลองส่งรูปที่ชัดขึ้น หรือพิมพ์ยอดแทน เช่น ค่าข้าว 50",
+    consentYes: "เปิดใช้ AI แล้ว ส่งข้อความหรือรูปเดิมอีกครั้งได้เลย",
+    consentNo: "ปิด AI แล้ว บอทจะอ่านด้วยกฎอย่างเดียว เปิดได้ที่หน้าตั้งค่าในเว็บ",
     readByAi: "อ่านด้วย AI · ตรวจยอดก่อนนะ",
     savedOne: (note) => `✓ บันทึก “${note || "(ไม่มีชื่อ)"}” แล้ว`,
 };
@@ -109,6 +111,28 @@ export const welcomeMessage = (linked, webUrl) =>
 
 export const limitMessage = (decision, webUrl) =>
     decision === "warnMinute" ? textMessage(MSG.tooFast) : linkCard(MSG.dayLimit, "เปิดเว็บ", `${webUrl}/dashboard`);
+
+// ---------- ขอความยินยอมใช้ AI ----------
+
+const CONSENT_TITLE = "ใช้ AI ช่วยอ่านไหม?";
+const CONSENT_BODY =
+    "ข้อความหรือรูปที่บอทอ่านเองไม่ได้ จะถูกส่งให้ Google Gemini อ่าน บริการแบบฟรีอาจนำข้อมูลไปใช้ปรับปรุงบริการ บอทไม่เก็บรูป เปลี่ยนใจได้ทุกเมื่อในหน้าตั้งค่าของเว็บ";
+
+export const consentCard = () =>
+    bubble(
+        CONSENT_TITLE,
+        [text(CONSENT_TITLE, { weight: "bold" }), text(CONSENT_BODY)],
+        [
+            button(postbackAction("ใช้ AI", { a: "consent", v: "yes" }), "primary"),
+            button(postbackAction("ไม่ใช้ AI", { a: "consent", v: "no" })),
+        ]
+    );
+
+const AI_OFF = {
+    image: "ปิด AI อยู่ เลยอ่านรูปไม่ได้ เปิดได้ที่หน้าตั้งค่า หรือพิมพ์ยอดแทน เช่น ค่าข้าว 50",
+    question: "ต้องเปิด AI ก่อนถึงจะถามยอดได้ เปิดได้ที่หน้าตั้งค่า หรือพิมพ์ “สรุป” ดูยอดเดือนนี้",
+};
+export const aiOffMessage = (webUrl, kind) => linkCard(AI_OFF[kind], "เปิดเว็บ", `${webUrl}/settings`);
 
 // ---------- รายการ ----------
 
