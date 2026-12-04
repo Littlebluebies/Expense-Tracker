@@ -1,4 +1,4 @@
-import { decideQuota, decideAiQuota } from "../rateLimit.mjs";
+import { decideQuota, decideAiQuota, decideGlobalAi } from "../rateLimit.mjs";
 // ตัวปลอมสำหรับเทสต์ฝั่ง server (ไม่ถูก deploy เป็น function เพราะอยู่ใต้ _lib)
 
 // fetch ปลอม: routes = { [url]: { status?, body } } และเก็บทุก request ไว้ใน .calls
@@ -86,6 +86,8 @@ export function createFakeStore({ links = {}, words = {}, budgets = {} } = {}) {
         drafts: new Map(),
         txs: new Map(),
         usage: new Map(),
+        consents: new Map(),
+        globalAi: {},
         quotaCalls: 0,
         aiQuotaCalls: 0,
         failNextApply: false,
@@ -98,11 +100,23 @@ export function createFakeStore({ links = {}, words = {}, budgets = {} } = {}) {
             if (next) s.usage.set(uid, next);
             return decision;
         },
-        async consumeAiQuota(uid, ctx) {
+        async consumeAiQuota(uid, { globalLimit, ...ctx }) {
             s.aiQuotaCalls += 1;
-            const { ok, next } = decideAiQuota(s.usage.get(uid), ctx);
-            if (next) s.usage.set(uid, next);
-            return ok;
+            const user = decideAiQuota(s.usage.get(uid), ctx);
+            if (!user.ok) return false;
+            if (globalLimit !== undefined) {
+                const g = decideGlobalAi(s.globalAi, { today: ctx.today, limit: globalLimit });
+                if (!g.ok) return false;
+                s.globalAi = g.next;
+            }
+            s.usage.set(uid, user.next);
+            return true;
+        },
+        async getAiConsent(uid) {
+            return s.consents.has(uid) ? s.consents.get(uid).aiConsent : null;
+        },
+        async setAiConsent(uid, value, now) {
+            s.consents.set(uid, { aiConsent: value, aiConsentAt: now });
         },
         async getWords(uid) {
             return { ...(s.words[uid] || {}) };

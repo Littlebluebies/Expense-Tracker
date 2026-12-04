@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decideQuota, decideAiQuota } from "./rateLimit.mjs";
+import { decideQuota, decideAiQuota, decideGlobalAi } from "./rateLimit.mjs";
+import { createFakeStore } from "./testing/fakes.mjs";
 
 const limits = { perMinute: 2, perDay: 3 };
 const ctx = (minute, today = "2026-10-14") => ({ today, minute, limits });
@@ -68,4 +69,50 @@ test("AI quota fails closed when the limit is not a non-negative integer", () =>
         assert.equal(decideAiQuota(undefined, { today: "2026-12-01", limit }).ok, false);
     }
     assert.equal(decideAiQuota({ aiLimitPerDay: "x" }, { today: "2026-12-01", limit: 20 }).ok, false);
+});
+
+test("decideGlobalAi: new day resets, counts up, stops at the limit", () => {
+    assert.deepEqual(decideGlobalAi(undefined, { today: "d1", limit: 2 }), { ok: true, next: { day: "d1", count: 1 } });
+    assert.deepEqual(decideGlobalAi({ day: "d0", count: 99 }, { today: "d1", limit: 2 }), { ok: true, next: { day: "d1", count: 1 } });
+    assert.deepEqual(decideGlobalAi({ day: "d1", count: 1 }, { today: "d1", limit: 2 }), { ok: true, next: { day: "d1", count: 2 } });
+    assert.deepEqual(decideGlobalAi({ day: "d1", count: 2 }, { today: "d1", limit: 2 }), { ok: false, next: null });
+});
+
+test("decideGlobalAi: limit 0 disables AI", () => {
+    assert.deepEqual(decideGlobalAi(undefined, { today: "d1", limit: 0 }), { ok: false, next: null });
+});
+
+test("fake consumeAiQuota: global cap reached -> false and per-user count unchanged", async () => {
+    const s = createFakeStore();
+    s.globalAi = { day: "d1", count: 1 };
+    assert.equal(await s.consumeAiQuota("u1", { today: "d1", limit: 5, globalLimit: 1 }), false);
+    assert.equal(s.usage.get("u1")?.aiCount ?? 0, 0);
+    assert.deepEqual(s.globalAi, { day: "d1", count: 1 });
+});
+
+test("fake consumeAiQuota: per-user cap reached -> false and global counter unchanged", async () => {
+    const s = createFakeStore();
+    s.usage.set("u1", { aiDay: "d1", aiCount: 1 });
+    assert.equal(await s.consumeAiQuota("u1", { today: "d1", limit: 1, globalLimit: 10 }), false);
+    assert.equal(s.usage.get("u1").aiCount, 1);
+    assert.equal(s.globalAi.count ?? 0, 0);
+});
+
+test("fake consumeAiQuota: passes both -> increments both; no globalLimit -> global untouched", async () => {
+    const s = createFakeStore();
+    assert.equal(await s.consumeAiQuota("u1", { today: "d1", limit: 5, globalLimit: 10 }), true);
+    assert.equal(s.usage.get("u1").aiCount, 1);
+    assert.deepEqual(s.globalAi, { day: "d1", count: 1 });
+    assert.equal(await s.consumeAiQuota("u1", { today: "d1", limit: 5 }), true);
+    assert.equal(s.usage.get("u1").aiCount, 2);
+    assert.deepEqual(s.globalAi, { day: "d1", count: 1 });
+});
+
+test("fake AI consent: null until set, then true/false", async () => {
+    const s = createFakeStore();
+    assert.equal(await s.getAiConsent("u1"), null);
+    await s.setAiConsent("u1", true, new Date(0));
+    assert.equal(await s.getAiConsent("u1"), true);
+    await s.setAiConsent("u1", false, new Date(0));
+    assert.equal(await s.getAiConsent("u1"), false);
 });

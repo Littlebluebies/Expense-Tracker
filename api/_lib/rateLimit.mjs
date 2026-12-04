@@ -37,3 +37,13 @@ export function decideAiQuota(usage, { today, limit }) {
     next.aiCount += 1;
     return { ok: true, next };
 }
+
+// โควตา AI รวมทั้งระบบต่อวัน: lineUsage/_global = { day, count }; limit ที่ไม่ใช่จำนวนเต็มไม่ติดลบ -> 0 (ปิด AI)
+// next = null แปลว่าปฏิเสธและไม่ต้องเขียนอะไรกลับ
+export function decideGlobalAi(global, { today, limit }) {
+    const max = Number.isInteger(limit) && limit >= 0 ? limit : 0;
+    const next = global && global.day === today ? { ...global } : { day: today, count: 0 };
+    if (next.count >= max) return { ok: false, next: null };
+    next.count += 1;
+    return { ok: true, next };
+}

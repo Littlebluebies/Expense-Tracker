@@ -1,5 +1,5 @@
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
-import { decideQuota, decideAiQuota } from "./rateLimit.mjs";
+import { decideQuota, decideAiQuota, decideGlobalAi } from "./rateLimit.mjs";
 
 // ที่เก็บข้อมูลของบอทบน Firestore (admin SDK) — interface เดียวกับ createFakeStore ใน testing/fakes.mjs
 // ทุกอย่างที่ต้องเปลี่ยนพร้อมกันทำใน transaction เดียว (applyDraft, consumeQuota)
@@ -27,14 +27,34 @@ export function createFirestoreStore(db) {
         },
 
         // โควตา AI ต่อวัน: spread usage เดิมใน decideAiQuota เพราะ tx.set ทับทั้งเอกสาร
-        async consumeAiQuota(uid, ctx) {
+        // globalLimit ระบุ -> ตรวจโควตารวม lineUsage/_global ด้วย; อ่านทั้งสองก่อน เขียนทั้งสองเมื่อผ่านทั้งคู่เท่านั้น
+        async consumeAiQuota(uid, { globalLimit, ...ctx }) {
             const ref = db.collection("lineUsage").doc(uid);
+            const globalRef = db.collection("lineUsage").doc("_global");
             return db.runTransaction(async (tx) => {
                 const snap = await tx.get(ref);
-                const { ok, next } = decideAiQuota(snap.exists ? snap.data() : undefined, ctx);
-                if (next) tx.set(ref, next);
-                return ok;
+                const globalSnap = globalLimit === undefined ? null : await tx.get(globalRef);
+                const user = decideAiQuota(snap.exists ? snap.data() : undefined, ctx);
+                if (!user.ok) return false;
+                if (globalSnap) {
+                    const g = decideGlobalAi(globalSnap.exists ? globalSnap.data() : undefined, { today: ctx.today, limit: globalLimit });
+                    if (!g.ok) return false;
+                    tx.set(globalRef, g.next);
+                }
+                tx.set(ref, user.next);
+                return true;
             });
+        },
+
+        // true/false เมื่อ settings/{uid}.aiConsent เป็น boolean, ไม่งั้น null (ยังไม่เคยตอบ)
+        async getAiConsent(uid) {
+            const snap = await db.collection("settings").doc(uid).get();
+            const v = snap.exists ? snap.data().aiConsent : undefined;
+            return typeof v === "boolean" ? v : null;
+        },
+
+        async setAiConsent(uid, value, now) {
+            await db.collection("settings").doc(uid).set({ aiConsent: value, aiConsentAt: now }, { merge: true });
         },
 
         async getWords(uid) {
