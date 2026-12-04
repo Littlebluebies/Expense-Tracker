@@ -82,6 +82,15 @@ service cloud.firestore {
       allow read, delete: if signedIn() && request.auth.uid == uid;
     }
 
+    // settings/{uid}: ความยินยอมใช้ AI (Gemini) ในแชท LINE ผู้ใช้ตั้งเองได้ แต่เขียนได้เฉพาะ 2 ฟิลด์นี้
+    match /settings/{uid} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['aiConsent', 'aiConsentAt'])
+        && request.resource.data.aiConsent is bool
+        && request.resource.data.aiConsentAt == request.time;
+    }
+
     match /lineDrafts/{id} {
       allow read, delete: if signedIn() && resource.data.userId == request.auth.uid;
     }

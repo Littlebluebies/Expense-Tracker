@@ -21,6 +21,7 @@ import { toInputDate } from "../utils/format";
 import { hasPassword, isRecentSignIn, lineErrorMessage } from "../utils/lineAuth";
 import LineButton from "../components/LineButton";
 import LineSection from "../components/LineSection";
+import AiSection from "../components/AiSection";
 import Guilloche from "../components/Guilloche";
 
 // ยืนยันตัวตนด้วยรหัสผ่านอีกครั้ง (Firebase บังคับก่อนเปลี่ยนรหัส/ลบบัญชี)
@@ -154,6 +155,7 @@ export default function Settings() {
             const batch = writeBatch(db);
             batch.delete(doc(db, "budgets", current.uid));
             batch.delete(doc(db, "lineDicts", current.uid));
+            batch.delete(doc(db, "settings", current.uid));
             await batch.commit();
             await deleteUser(current);
             notify("ลบบัญชีและข้อมูลทั้งหมดแล้ว");
@@ -229,6 +231,10 @@ export default function Settings() {
 
             <Section title="LINE">
                 <LineSection user={user} canUnlink={passwordUser} notify={notify} />
+            </Section>
+
+            <Section title="AI ในแชท LINE">
+                <AiSection user={user} notify={notify} />
             </Section>
 
             {passwordUser && (
