@@ -12,6 +12,8 @@ export const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const MAX_WORDS = 500;
 const SUMMARY_WORDS = new Set(["สรุป", "เดือนนี้", "สรุปเดือนนี้"]);
 const HELP_WORDS = new Set(["วิธีใช้", "help"]);
+// ถอน/ให้ความยินยอมใช้ AI ในแชทได้ง่ายเท่ากับตอนกดยอมรับ (PDPA)
+const AI_WORDS = new Map([["ปิดai", false], ["เปิดai", true], ["ใช้ai", true]]);
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 // ท้ายข้อความที่เป็นแค่คำลงท้าย เครื่องหมาย หรืออีโมจิ ไม่ต้องส่งให้ AI
 const POLITE = /ครับ|คับ|ค่ะ|คะ|ค่า|นะ|จ้า|จ้ะ|จ๊ะ|ฮะ|เลย|น้า|[\s\p{P}\p{S}\p{Extended_Pictographic}\u200d\ufe0f]/gu;
@@ -54,6 +56,11 @@ async function onText(event, ctx) {
     const text = event.message.text.trim();
     if (SUMMARY_WORDS.has(text)) return [await monthSummary(ctx)];
     if (HELP_WORDS.has(text.toLowerCase())) return [helpMessage()];
+    const aiWord = AI_WORDS.get(text.toLowerCase().replace(/\s+/g, ""));
+    if (aiWord !== undefined) {
+        await store.setAiConsent(uid, aiWord, now);
+        return [textMessage(aiWord ? MSG.consentYes : MSG.consentNo)];
+    }
 
     const personal = await store.getWords(uid);
     let parsed = parseMessage(text, { personal, today });

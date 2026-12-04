@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { handleEvent } from "./bot.mjs";
 import { createFakeStore } from "./testing/fakes.mjs";
 import { encodePostback } from "./postback.mjs";
+import { MSG } from "./messages.mjs";
 
 const NOW = new Date("2026-10-14T05:00:00Z");
 const LIMITS = { perMinute: 20, perDay: 300, aiPerDay: 20, aiGlobalPerDay: 5 };
@@ -145,4 +146,21 @@ test("consent postback is exempt from the chat quota", async () => {
     const msgs = await handleEvent(pbEvent(encodePostback({ a: "consent", v: "yes" })), { store, now: NOW, limits, webUrl: WEB });
     assert.equal(store.consents.get("u1").aiConsent, true);
     assert.equal(msgs.length, 1);
+});
+
+test("chat commands ปิด AI / เปิด AI change consent without calling AI", async () => {
+    const s = store0(true);
+    const off = await run(s, text("ปิด AI"));
+    assert.equal(await s.getAiConsent("u1"), false);
+    assert.equal(off[0].text, MSG.consentNo);
+    const on = await run(s, text("เปิด ai", "m2"));
+    assert.equal(await s.getAiConsent("u1"), true);
+    assert.equal(on[0].text, MSG.consentYes);
+    assert.equal(s.aiQuotaCalls, 0);
+});
+
+test("prototype words like constructor are not AI commands", async () => {
+    const s = store0(true);
+    await run(s, text("constructor"));
+    assert.equal(await s.getAiConsent("u1"), true);
 });

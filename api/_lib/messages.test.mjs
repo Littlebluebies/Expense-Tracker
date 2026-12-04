@@ -185,6 +185,7 @@ test("question answer messages", () => {
     assert.equal(questionScope().text,
         "ตอนนี้ถามได้แค่ยอดรวมตามช่วงเวลาหรือหมวด หมวดที่ใช้เยอะสุด และงบเดือนนี้ เช่น “เดือนนี้ค่ากินเท่าไหร่”");
     assert.match(helpMessage().text, /ถามได้ เช่น “เดือนนี้ค่ากินเท่าไหร่”/);
+    assert.match(helpMessage().text, /พิมพ์ “ปิด AI” หรือ “เปิด AI”/);
 });
 
 test("consentCard asks for AI consent with yes/no postbacks", () => {
@@ -193,7 +194,7 @@ test("consentCard asks for AI consent with yes/no postbacks", () => {
     const texts = findAll(card, (n) => n.type === "text").map((n) => n.text);
     assert.deepEqual(texts, [
         "ใช้ AI ช่วยอ่านไหม?",
-        "ข้อความหรือรูปที่บอทอ่านเองไม่ได้ จะถูกส่งให้ Google Gemini อ่าน บริการแบบฟรีอาจนำข้อมูลไปใช้ปรับปรุงบริการ บอทไม่เก็บรูป เปลี่ยนใจได้ทุกเมื่อในหน้าตั้งค่าของเว็บ",
+        "ข้อความหรือรูปที่บอทอ่านเองไม่ได้ จะถูกส่งให้ Google Gemini อ่าน บริการแบบฟรีอาจนำข้อมูลไปใช้ปรับปรุงบริการ บอทไม่เก็บรูป เปลี่ยนใจได้ทุกเมื่อ พิมพ์ “ปิด AI” หรือที่หน้าตั้งค่าของเว็บ",
     ]);
     const buttons = findAll(card, (n) => n.type === "button");
     assert.equal(buttons.length, 2);
@@ -206,8 +207,8 @@ test("consentCard asks for AI consent with yes/no postbacks", () => {
 });
 
 test("consent replies", () => {
-    assert.equal(MSG.consentYes, "เปิดใช้ AI แล้ว ส่งข้อความหรือรูปเดิมอีกครั้งได้เลย");
-    assert.equal(MSG.consentNo, "ปิด AI แล้ว บอทจะอ่านด้วยกฎอย่างเดียว เปิดได้ที่หน้าตั้งค่าในเว็บ");
+    assert.equal(MSG.consentYes, "เปิดใช้ AI แล้ว ส่งข้อความหรือรูปเดิมอีกครั้งได้เลย (พิมพ์ “ปิด AI” เพื่อปิดได้ทุกเมื่อ)");
+    assert.equal(MSG.consentNo, "ปิด AI แล้ว บอทจะอ่านด้วยกฎอย่างเดียว (พิมพ์ “เปิด AI” หรือเปิดที่หน้าตั้งค่าในเว็บ)");
 });
 
 test("aiOffMessage links to settings with kind-specific text", () => {

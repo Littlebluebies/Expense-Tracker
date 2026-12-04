@@ -148,15 +148,16 @@ export default function Settings() {
         try {
             setDelBusy(true);
             if (passwordUser) await reauth(current, del.password);
-            await deleteAllOwned("transactions", current.uid);
-            await deleteAllOwned("recurring", current.uid);
-            await deleteAllOwned("lineDrafts", current.uid);
-            await deleteAllOwned("lineLinks", current.uid);
+            // เอกสารเดี่ยวลบก่อน: ถ้า rules ยังไม่อัปเดต batch จะล้มตั้งแต่ตอนนี้ ก่อนข้อมูลส่วนใหญ่หายไป
             const batch = writeBatch(db);
             batch.delete(doc(db, "budgets", current.uid));
             batch.delete(doc(db, "lineDicts", current.uid));
             batch.delete(doc(db, "settings", current.uid));
             await batch.commit();
+            await deleteAllOwned("transactions", current.uid);
+            await deleteAllOwned("recurring", current.uid);
+            await deleteAllOwned("lineDrafts", current.uid);
+            await deleteAllOwned("lineLinks", current.uid);
             await deleteUser(current);
             notify("ลบบัญชีและข้อมูลทั้งหมดแล้ว");
         } catch (err) {
