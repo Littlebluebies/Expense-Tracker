@@ -72,3 +72,9 @@ test("isStrongQuestion: question words win even when the text has a number", () 
     for (const t of ["ค่าข้าว 50 ไหม", "ซื้อของ 120?", "งบเหลือ 500", "ค่าข้าว 50", null])
         assert.equal(isStrongQuestion(t), false, String(t));
 });
+
+test("isStrongQuestion: a text starting with สรุป is a question", () => {
+    for (const q of ["สรุปค่าใช้จ่ายเมื่อวาน", "สรุปค่าใช้จ่ายอาทิตที่แล้ว", "สรุป 2 วันที่แล้ว"])
+        assert.equal(isStrongQuestion(q), true, q);
+    assert.equal(isStrongQuestion("ค่าสรุปงาน 50"), false);
+});

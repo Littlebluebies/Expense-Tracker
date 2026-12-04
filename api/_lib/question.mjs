@@ -7,7 +7,8 @@ export const MAX_RANGE_DAYS = 366;
 // คำถามชัด: ข้อความบันทึกไม่ใช้คำพวกนี้ จึงถือเป็นคำถามแม้มีตัวเลข (เช่น "2 อาทิตย์ที่แล้ว...เท่าไหร่")
 const STRONG_CUE = /เท่าไหร่|เท่าไร|กี่บาท|เยอะสุด|เยอะที่สุด|มากสุด|มากที่สุด/;
 
-export const isStrongQuestion = (text) => typeof text === "string" && STRONG_CUE.test(text);
+// ขึ้นต้นด้วย "สรุป" + ช่วงเวลา/หมวด ("สรุปค่าใช้จ่ายเมื่อวาน") ก็เป็นคำถาม — "สรุป" คำเดียวไปการ์ดเดือนนี้ก่อนถึงตรงนี้
+export const isStrongQuestion = (text) => typeof text === "string" && (STRONG_CUE.test(text) || text.trim().startsWith("สรุป"));
 
 // รวมคำถามอ่อน (ไหม/มั้ย/?/งบ+เหลือ) ที่ใช้ได้เฉพาะตอน parser หาจำนวนเงินไม่เจอ
 export function hasQuestionCue(text) {
