@@ -9,7 +9,11 @@ const NOW = new Date("2026-10-14T05:00:00Z"); // เที่ยงวันเ�
 const LIMITS = { perMinute: 20, perDay: 300, aiPerDay: 20 };
 const WEB = "https://app.test";
 const ANN = { U1: { userId: "u1", displayName: "Ann" } };
-const linkedStore = (extra = {}) => createFakeStore({ links: ANN, ...extra });
+const linkedStore = (extra = {}) => {
+    const s = createFakeStore({ links: ANN, ...extra });
+    s.consents.set("u1", { aiConsent: true });
+    return s;
+};
 const image = (id = "m1", source = { type: "user", userId: "U1" }) => ({
     type: "message",
     replyToken: "rt",

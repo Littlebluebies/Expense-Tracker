@@ -4,7 +4,7 @@ import { isCategory, typeOf } from "./categories.mjs";
 import { addDays, bangkokYmd, dayStart, isValidYmd, minuteIndex, monthBounds, monthKey, noonBangkok } from "./thaiDate.mjs";
 import { hasQuestionCue, isStrongQuestion, rankCategories, sumRows, validateQuestion } from "./question.mjs";
 import {
-    MSG, categoryQuickReply, dateCard, errorText, fixItemsQuickReply, helpMessage, limitMessage,
+    MSG, aiOffMessage, categoryQuickReply, consentCard, dateCard, errorText, fixItemsQuickReply, helpMessage, limitMessage,
     monthSummaryMessage, notLinkedMessage, questionScope, questionUnavailable, statusText, sumAnswer, summaryCard, textMessage, topAnswer, welcomeMessage,
 } from "./messages.mjs";
 
@@ -37,7 +37,7 @@ export async function handleEvent(event, deps) {
     const ctx = { ...deps, uid: link.userId, today: bangkokYmd(now) };
     const pb = event.type === "postback" ? decodePostback(event.postback?.data) : null;
     // เลิกทำ/ยกเลิก ต้องทำได้เสมอ (ทำได้ครั้งเดียวต่อรายการอยู่แล้ว)
-    const exempt = pb?.a === "undo" || pb?.a === "cancel";
+    const exempt = pb?.a === "undo" || pb?.a === "cancel" || pb?.a === "consent";
     if (!exempt) {
         const decision = await store.consumeQuota(ctx.uid, { today: ctx.today, minute: minuteIndex(now), limits });
         if (decision === "silent") return [];
@@ -65,23 +65,31 @@ async function onText(event, ctx) {
     let source = null;
     const needsAi = ai && (parsed.items.length === 0 || !politeOnly(parsed.ignored));
     if (needsAi) {
+        const consent = await store.getAiConsent(uid);
+        // ยังไม่ตอบ: ข้อความที่กฎอ่านไม่ได้ถามความยินยอมก่อน ส่วนที่กฎอ่านได้บันทึกตามปกติ
+        if (consent === null && parsed.items.length === 0) return [consentCard()];
+        if (consent === true) source = await tryAi();
+    }
+    if (parsed.items.length === 0) return [helpMessage(MSG.noAmount)];
+
+    return startDraft(event.message.id, parsed, source, ctx);
+
+    async function tryAi() {
         try {
-            if (await store.consumeAiQuota(uid, { today, limit: limits.aiPerDay })) {
+            if (await store.consumeAiQuota(uid, { today, limit: limits.aiPerDay, globalLimit: limits.aiGlobalPerDay })) {
                 const r = await ai(text, today);
                 if (r && r.items.length) {
                     // วันที่นำหน้าที่กฎอ่านได้ชนะ AI; พจนานุกรมส่วนตัวชนะหมวดจาก AI
                     const items = applyPersonal(r.items, personal);
                     parsed = { date: parsed.date ?? r.date, items, ignored: null };
-                    source = "ai";
+                    return "ai";
                 }
             }
         } catch {
             // โควตา/AI พัง -> ใช้ผลจากกฎต่อ (ไม่ log ข้อความผู้ใช้)
         }
+        return null;
     }
-    if (parsed.items.length === 0) return [helpMessage(MSG.noAmount)];
-
-    return startDraft(event.message.id, parsed, source, ctx);
 }
 
 // ---------- คำถามเรื่องยอด ----------
@@ -89,8 +97,13 @@ async function onText(event, ctx) {
 async function answerQuestion(text, ctx) {
     const { store, uid, today, ask, limits, webUrl } = ctx;
     let call = null;
+    if (ask) {
+        const consent = await store.getAiConsent(uid);
+        if (consent === null) return consentCard();
+        if (consent === false) return aiOffMessage(webUrl, "question");
+    }
     try {
-        if (ask && (await store.consumeAiQuota(uid, { today, limit: limits.aiPerDay }))) call = await ask(text, today);
+        if (ask && (await store.consumeAiQuota(uid, { today, limit: limits.aiPerDay, globalLimit: limits.aiGlobalPerDay }))) call = await ask(text, today);
     } catch {
         call = null; // โควตา/AI พัง (ไม่ log ข้อความผู้ใช้)
     }
@@ -140,9 +153,12 @@ async function startDraft(id, parsed, source, ctx) {
 async function onImage(event, ctx) {
     const { store, uid, today, ai, getImage, limits, startLoading } = ctx;
     if (!ai || !getImage) return [textMessage(MSG.imageNoAi)];
+    const consent = await store.getAiConsent(uid);
+    if (consent === null) return [consentCard()];
+    if (consent === false) return [aiOffMessage(ctx.webUrl, "image")];
     let r;
     try {
-        if (!(await store.consumeAiQuota(uid, { today, limit: limits.aiPerDay }))) return [textMessage(MSG.imageQuota)];
+        if (!(await store.consumeAiQuota(uid, { today, limit: limits.aiPerDay, globalLimit: limits.aiGlobalPerDay }))) return [textMessage(MSG.imageQuota)];
         try {
             await startLoading?.(event.source.userId);
         } catch {
@@ -232,6 +248,11 @@ function commitDate(id, draft, date, ctx) {
 
 async function onPostback(event, pb, ctx) {
     const { store, uid, today, now } = ctx;
+    if (pb.a === "consent") {
+        if (pb.v !== "yes" && pb.v !== "no") return [];
+        await store.setAiConsent(uid, pb.v === "yes", now);
+        return [textMessage(pb.v === "yes" ? MSG.consentYes : MSG.consentNo)];
+    }
     const id = pb.d;
     const draft = id ? await store.getDraft(id) : null;
     if (!draft || draft.userId !== uid) return [textMessage(MSG.notFound)];

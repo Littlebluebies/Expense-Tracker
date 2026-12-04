@@ -19,6 +19,7 @@ const tx = (store, id, userId, category, amount, d, type = "expense") =>
     store.txs.set(id, { userId, type, amount, category, note: "x", date: noonBangkok(d) });
 const seeded = () => {
     const store = createFakeStore({ links: { U1: { userId: "u1" } } });
+    store.consents.set("u1", { aiConsent: true });
     tx(store, "a", "u1", "food", 100, "2026-11-01");
     tx(store, "b", "u1", "food", 50, "2026-11-30");
     tx(store, "c", "u1", "food", 999, "2026-12-01");

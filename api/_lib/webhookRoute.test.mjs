@@ -88,6 +88,7 @@ test("a body that is not JSON gets 400", async () => {
 
 test("an injected ai parser is passed through to the bot and used for text the rules cannot read", async () => {
     const store = createFakeStore({ links: { U1: { userId: "u1" } } });
+    store.consents.set("u1", { aiConsent: true });
     const f = fakeFetch({ [REPLY]: { body: {} } });
     let calls = 0;
     const ai = async () => {
@@ -110,6 +111,7 @@ test("an injected ai parser is passed through to the bot and used for text the r
 
 test("an injected ask is passed through to the bot and used for questions", async () => {
     const store = createFakeStore({ links: { U1: { userId: "u1" } } });
+    store.consents.set("u1", { aiConsent: true });
     const f = fakeFetch({ [REPLY]: { body: {} } });
     let calls = 0;
     const ask = async () => {
@@ -132,6 +134,7 @@ test("an injected ask is passed through to the bot and used for questions", asyn
 
 test("an image event fetches the image, shows loading, and replies with the AI-read card", async () => {
     const store = createFakeStore({ links: { U1: { userId: "u1" } } });
+    store.consents.set("u1", { aiConsent: true });
     const CONTENT = "https://api-data.line.me/v2/bot/message/img1/content";
     const LOADING = "https://api.line.me/v2/bot/chat/loading/start";
     const calls = [];

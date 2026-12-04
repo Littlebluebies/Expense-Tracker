@@ -7,7 +7,11 @@ const NOW = new Date("2026-10-14T05:00:00Z"); // เที่ยงวันเ�
 const LIMITS = { perMinute: 20, perDay: 300, aiPerDay: 20 };
 const WEB = "https://app.test";
 const ANN = { U1: { userId: "u1", displayName: "Ann" } };
-const linkedStore = () => createFakeStore({ links: ANN });
+const linkedStore = () => {
+    const s = createFakeStore({ links: ANN });
+    s.consents.set("u1", { aiConsent: true });
+    return s;
+};
 const text = (t, id = "m1") => ({
     type: "message",
     replyToken: "rt",
@@ -129,6 +133,7 @@ test("a meaningful tail still shows the not-saved line when AI is off", async ()
 
 test("personal category wins over AI category", async () => {
     const store = createFakeStore({ links: ANN, words: { u1: { ชาบู: "entertainment" } } });
+    store.consents.set("u1", { aiConsent: true });
     const ai = fakeAi({ date: "2026-10-14", items: [{ note: "ชาบู", amount: 300, type: "expense", category: "food" }] });
     await run(store, text("ชาบู 1200 หารกัน"), ai);
     const tx = [...store.txs.values()][0];
