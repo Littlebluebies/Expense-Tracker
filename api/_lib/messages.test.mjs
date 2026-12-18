@@ -183,7 +183,7 @@ test("question answer messages", () => {
     assert.match(str(questionUnavailable(WEB)), /ตอนนี้ยังตอบคำถามนี้ไม่ได้ ลองพิมพ์ “สรุป” หรือดูในเว็บ/);
     assert.match(str(questionUnavailable(WEB)), /https:\/\/app\.test\/dashboard/);
     assert.equal(questionScope().text,
-        "ตอนนี้ถามได้แค่ยอดรวมตามช่วงเวลาหรือหมวด หมวดที่ใช้เยอะสุด และงบเดือนนี้ เช่น “เดือนนี้ค่ากินเท่าไหร่”");
+        "ตอนนี้ถามได้แค่ยอดรวมตามช่วงเวลาหรือหมวด หมวดที่ใช้เยอะสุด งบเดือนนี้ และใช้ได้วันละเท่าไหร่ เช่น “เดือนนี้ค่ากินเท่าไหร่”");
     assert.match(helpMessage().text, /ถามได้ เช่น “เดือนนี้ค่ากินเท่าไหร่”/);
     assert.match(helpMessage().text, /พิมพ์ “ปิด AI” หรือ “เปิด AI”/);
 });

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { handleEvent } from "./bot.mjs";
 import { createFakeStore } from "./testing/fakes.mjs";
 import { noonBangkok } from "./thaiDate.mjs";
-import { questionScope, questionUnavailable } from "./messages.mjs";
+import { MSG, allowanceAnswer, consentCard, questionScope, questionUnavailable } from "./messages.mjs";
 
 const NOW = new Date("2026-12-01T05:00:00Z"); // เที่ยงวันเวลาไทย
 const LIMITS = { perMinute: 20, perDay: 300, aiPerDay: 20 };
@@ -143,4 +143,58 @@ test("สรุป + a period goes to ask; plain สรุป still shows the mo
     assert.equal(ask.calls, 1);
     await run(store, text("สรุป", "m2"), { ask });
     assert.equal(ask.calls, 1);
+});
+
+const ALLOW = (dailyTarget) => ({ name: "dailyAllowance", args: dailyTarget === undefined ? {} : { dailyTarget } });
+const withBudget = (store, budget) => {
+    store.budgets.u1 = { budget };
+    tx(store, "o", "u2", "food", 5000, "2026-12-01"); // ผู้ใช้อื่น ต้องไม่ถูกนับ
+    return store;
+};
+
+test("dailyAllowance with a budget and no dailyTarget uses the web formula", async () => {
+    const store = withBudget(seeded(), 13000);
+    const ask = fakeAsk(ALLOW());
+    const msgs = await run(store, text("ใช้ได้วันละเท่าไหร่"), { ask });
+    // spent = 999 (ธ.ค. ของ u1 เท่านั้น), remaining 12001, 31 วัน → 387
+    assert.deepEqual(msgs, [allowanceAnswer({ target: 13000, daysInMonth: 31, daysLeft: 31, spent: 999, remaining: 12001, perDay: 387, dailyTarget: null })]);
+    assert.match(msgs[0].text, /ใช้ได้วันละ 387 บาท/);
+    assert.equal(store.aiQuotaCalls, 1);
+    assert.equal(ask.calls, 1);
+});
+
+test("dailyAllowance with dailyTarget overrides the budget", async () => {
+    const store = withBudget(seeded(), 13000);
+    const msgs = await run(store, text("ถ้าคุมวันละ 200 ใช้ได้วันละเท่าไหร่"), { ask: fakeAsk(ALLOW(200)) });
+    assert.deepEqual(msgs, [allowanceAnswer({ target: 6200, daysInMonth: 31, daysLeft: 31, spent: 999, remaining: 5201, perDay: 167, dailyTarget: 200 })]);
+});
+
+test("dailyAllowance with dailyTarget works without any budget", async () => {
+    const msgs = await run(seeded(), text("ถ้าคุมวันละ 200 ใช้ได้วันละเท่าไหร่"), { ask: fakeAsk(ALLOW(200)) });
+    assert.match(msgs[0].text, /ใช้ได้วันละ 167 บาท/);
+});
+
+test("dailyAllowance with no budget and no dailyTarget explains how to set one", async () => {
+    const store = seeded();
+    const msgs = await run(store, text("ใช้ได้วันละเท่าไหร่"), { ask: fakeAsk(ALLOW()) });
+    assert.deepEqual(msgs, [{ type: "text", text: MSG.allowanceNoTarget }]);
+    assert.equal(store.aiQuotaCalls, 1);
+});
+
+test("dailyAllowance when overspent shows no negative numbers", async () => {
+    const store = withBudget(seeded(), 500);
+    const msgs = await run(store, text("ใช้ได้วันละเท่าไหร่"), { ask: fakeAsk(ALLOW()) });
+    assert.deepEqual(msgs, [allowanceAnswer({ target: 500, daysInMonth: 31, daysLeft: 31, spent: 999, remaining: -499, perDay: 0, dailyTarget: null })]);
+    assert.match(msgs[0].text, /เกินเป้าไปแล้ว 499 บาท/);
+    assert.doesNotMatch(msgs[0].text, /-\d/);
+});
+
+test("dailyAllowance needs consent like other questions", async () => {
+    const store = withBudget(seeded(), 13000);
+    store.consents.delete("u1");
+    const ask = fakeAsk(ALLOW());
+    const msgs = await run(store, text("ใช้ได้วันละเท่าไหร่"), { ask });
+    assert.equal(ask.calls, 0);
+    assert.equal(store.aiQuotaCalls, 0);
+    assert.deepEqual(msgs, [consentCard()]);
 });
