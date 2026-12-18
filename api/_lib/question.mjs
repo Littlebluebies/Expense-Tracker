@@ -5,7 +5,7 @@ import { isCategory, typeOf } from "./categories.mjs";
 export const MAX_RANGE_DAYS = 366;
 
 // คำถามชัด: ข้อความบันทึกไม่ใช้คำพวกนี้ จึงถือเป็นคำถามแม้มีตัวเลข (เช่น "2 อาทิตย์ที่แล้ว...เท่าไหร่")
-const STRONG_CUE = /เท่าไหร่|เท่าไร|กี่บาท|เยอะสุด|เยอะที่สุด|มากสุด|มากที่สุด/;
+const STRONG_CUE = /เท่าไหร่|เท่าไร|กี่บาท|เยอะสุด|เยอะที่สุด|มากสุด|มากที่สุด|ใช้ได้วันละ|งบต่อวัน/;
 
 // ขึ้นต้นด้วย "สรุป" + ช่วงเวลา/หมวด ("สรุปค่าใช้จ่ายเมื่อวาน") ก็เป็นคำถาม — "สรุป" คำเดียวไปการ์ดเดือนนี้ก่อนถึงตรงนี้
 export const isStrongQuestion = (text) => typeof text === "string" && (STRONG_CUE.test(text) || text.trim().startsWith("สรุป"));
@@ -37,7 +37,8 @@ export function validateQuestion(call, today) {
             const a = call.args ?? {};
             if (typeof a !== "object" || Array.isArray(a)) return null;
             const t = a.dailyTarget;
-            if (t === undefined || t === null) return { name: "dailyAllowance", dailyTarget: null };
+            // Gemini บางครั้งเติม 0 ในช่องที่ไม่บังคับ = ผู้ใช้ไม่ได้พูดตัวเลข
+            if (t === undefined || t === null || t === 0) return { name: "dailyAllowance", dailyTarget: null };
             if (typeof t !== "number" || !Number.isFinite(t) || t <= 0 || t > MAX_DAILY_TARGET) return null;
             return { name: "dailyAllowance", dailyTarget: t };
         }

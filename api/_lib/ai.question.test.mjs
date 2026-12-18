@@ -134,3 +134,12 @@ test("dailyAllowance declaration: optional nullable NUMBER dailyTarget, rule in 
     assert.ok(!d.parameters.required);
     assert.ok(buildQuestionPrompt("2026-12-01").includes("dailyAllowance"));
 });
+
+test("prompt separates per-day questions from budgetStatus and guides dailyTarget", () => {
+    const p = buildQuestionPrompt("2026-12-18");
+    assert.ok(p.includes("วันละ หรือ ต่อวัน -> dailyAllowance แม้มีคำว่างบ"));
+    assert.ok(p.includes("งบเหลือเท่าไหร่ / ใช้ไปกี่ % ของเดือน (ไม่ใช่ต่อวัน) -> budgetStatus"));
+    assert.ok(p.includes("ไม่เกินวันละ 200 -> dailyTarget 200"));
+    const d = QUESTION_FUNCTIONS.find((f) => f.name === "dailyAllowance");
+    assert.match(d.parameters.properties.dailyTarget.description, /ยอดทั้งเดือนให้เว้นไว้/);
+});

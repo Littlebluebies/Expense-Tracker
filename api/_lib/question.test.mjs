@@ -90,7 +90,7 @@ test("validateQuestion dailyAllowance accepts no target and a sane number", () =
 });
 
 test("validateQuestion dailyAllowance rejects weird dailyTarget without throwing", () => {
-    for (const v of ["200", 0, -50, NaN, Infinity, 1e9, {}, [], true])
+    for (const v of ["200", -50, NaN, Infinity, 1e9, {}, [], true])
         assert.equal(da({ dailyTarget: v }), null, String(v));
     assert.equal(validateQuestion({ name: "dailyAllowance", args: "x" }, T), null);
 });
@@ -116,4 +116,13 @@ test("computeAllowance: overspent never gives negative perDay; no target gives n
     assert.equal(o.perDay, 0);
     assert.equal(computeAllowance({ today: "2026-12-18", spent: 100, budget: 0, dailyTarget: null }), null);
     assert.equal(computeAllowance({ today: "2026-12-18", spent: 100, budget: undefined, dailyTarget: null }), null);
+});
+
+test("validateQuestion dailyAllowance treats dailyTarget 0 as not given", () => {
+    assert.deepEqual(validateQuestion({ name: "dailyAllowance", args: { dailyTarget: 0 } }, "2026-12-18"), { name: "dailyAllowance", dailyTarget: null });
+});
+
+test("isStrongQuestion: daily allowance phrasings without เท่าไหร่", () => {
+    for (const q of ["คุมวันละ 200 ใช้ได้วันละ?", "งบต่อวัน 200", "ใช้ได้วันละกี่"]) assert.equal(isStrongQuestion(q), true, q);
+    assert.equal(isStrongQuestion("ค่าข้าว 50"), false);
 });
