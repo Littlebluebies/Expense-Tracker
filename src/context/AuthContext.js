@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { onAuthStateChanged, signOut } from "firebase/auth";
+import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../firebase/config";
+import { EXPIRED_FLAG, logout } from "../firebase/logout";
 
 // Firebase จำการ login ไว้ตลอดจนกว่าจะกดออกเอง -> บังคับหมดอายุเอง
 const IDLE_TIMEOUT = 30 * 60 * 1000; // ไม่ได้ใช้งานเกิน 30 นาที
@@ -40,7 +41,21 @@ const AuthContext = createContext({ user: null, loading: true, expired: false, r
 export function AuthProvider({ children }) {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [expired, setExpired] = useState(false);
+    // หมดเวลาแล้ว logout จะ reload หน้า -> รับสถานะ "หมดเวลา" ต่อจาก flag ที่ทิ้งไว้
+    const [expired, setExpired] = useState(() => {
+        try {
+            return sessionStorage.getItem(EXPIRED_FLAG) === "1";
+        } catch {
+            return false;
+        }
+    });
+    useEffect(() => {
+        try {
+            sessionStorage.removeItem(EXPIRED_FLAG);
+        } catch {
+            // ไม่มี sessionStorage ก็ไม่มี flag ให้ลบ
+        }
+    }, []);
     const [, setVersion] = useState(0);
 
     useEffect(
@@ -49,7 +64,7 @@ export function AuthProvider({ children }) {
                 if (u && isExpired(u)) {
                     // ยังไม่ปล่อยให้เห็นหน้า dashboard รอ callback รอบ null จาก signOut
                     setExpired(true);
-                    signOut(auth);
+                    logout({ expired: true });
                     return;
                 }
                 if (u) {
@@ -69,7 +84,7 @@ export function AuthProvider({ children }) {
         const check = () => {
             if (isExpired(user)) {
                 setExpired(true);
-                signOut(auth);
+                logout({ expired: true });
                 return true;
             }
             return false;
