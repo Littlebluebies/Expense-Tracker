@@ -5,7 +5,6 @@ import {
     deleteUser,
     reauthenticateWithCredential,
     sendEmailVerification,
-    signOut,
     updatePassword,
     updateProfile,
 } from "firebase/auth";
@@ -13,6 +12,7 @@ import { collection, doc, getDocs, query, where, writeBatch } from "firebase/fir
 import { ArrowLeft, CircleCheck, Clock, Download, LogOut, TriangleAlert } from "lucide-react";
 import { auth, db } from "../firebase/config";
 import { errorMessage } from "../firebase/errors";
+import { logout } from "../firebase/logout";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { useTransactions } from "../utils/useFinanceData";
@@ -311,7 +311,7 @@ export default function Settings() {
             </Section>
 
             <div className="panel">
-                <button className="btn btn-ghost w-100" onClick={() => signOut(auth)}>
+                <button className="btn btn-ghost w-100" onClick={() => logout()}>
                     <LogOut size={16} aria-hidden="true" />
                     ออกจากระบบ
                 </button>

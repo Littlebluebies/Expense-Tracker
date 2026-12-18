@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from "./AuthContext";
 
 jest.mock("../firebase/config", () => ({ auth: { currentUser: null } }));
 jest.mock("firebase/auth", () => ({ onAuthStateChanged: jest.fn(), signOut: jest.fn() }));
+jest.mock("../firebase/logout", () => ({ EXPIRED_FLAG: "logoutExpired", logout: jest.fn() }));
 
 let emit; // callback ที่ AuthProvider ส่งให้ onAuthStateChanged
 let ctx; // ค่าล่าสุดจาก useAuth()
@@ -24,6 +25,7 @@ const session = () => JSON.parse(localStorage.getItem("session"));
 
 beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     auth.currentUser = null;
     onAuthStateChanged.mockImplementation((_auth, cb) => {
         emit = cb;
@@ -71,4 +73,27 @@ test("refresh still re-renders when the user object is unchanged (updateProfile 
         await ctx.refresh();
     });
     expect(screen.getByTestId("user")).toHaveTextContent("Renamed");
+});
+
+test("an expired logout flag left before the reload shows expired once, then is removed", () => {
+    sessionStorage.setItem("logoutExpired", "1");
+    render(
+        <AuthProvider>
+            <Probe />
+        </AuthProvider>
+    );
+    expect(ctx.expired).toBe(true);
+    expect(sessionStorage.getItem("logoutExpired")).toBeNull();
+});
+
+test("an expired session calls logout with expired: true", () => {
+    const { logout } = require("../firebase/logout");
+    localStorage.setItem("session", JSON.stringify({ signIn: "T1", start: 0, active: 0 }));
+    render(
+        <AuthProvider>
+            <Probe />
+        </AuthProvider>
+    );
+    act(() => emit(makeUser("A", "T1")));
+    expect(logout).toHaveBeenCalledWith({ expired: true });
 });
