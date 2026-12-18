@@ -14,7 +14,7 @@ const firebaseConfig = {
   projectId: "expense-tracker-a0a64",
   storageBucket: "expense-tracker-a0a64.firebasestorage.app",
   messagingSenderId: "284060609819",
-  appId: "1:284060609819:web:50d5e5f32d274301f8f7be",
+  appId: "1:284060609819:web:59d5e5f32d274301f8f7be",
 };
 
 // init
