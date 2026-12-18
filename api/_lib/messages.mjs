@@ -29,6 +29,7 @@ export const MSG = {
     imageUnreadable: "อ่านยอดจากรูปนี้ไม่ออก ลองส่งรูปที่ชัดขึ้น หรือพิมพ์ยอดแทน เช่น ค่าข้าว 50",
     consentYes: "เปิดใช้ AI แล้ว ส่งข้อความหรือรูปเดิมอีกครั้งได้เลย (พิมพ์ “ปิด AI” เพื่อปิดได้ทุกเมื่อ)",
     consentNo: "ปิด AI แล้ว บอทจะอ่านด้วยกฎอย่างเดียว (พิมพ์ “เปิด AI” หรือเปิดที่หน้าตั้งค่าในเว็บ)",
+    allowanceNoTarget: "ยังไม่ได้ตั้งงบเดือนนี้ ตั้งได้ในเว็บ หรือถามพร้อมตัวเลข เช่น “ถ้าคุมวันละ 200 ใช้ได้วันละเท่าไหร่”",
     readByAi: "อ่านด้วย AI · ตรวจยอดก่อนนะ",
     savedOne: (note) => `✓ บันทึก “${note || "(ไม่มีชื่อ)"}” แล้ว`,
 };
@@ -284,6 +285,13 @@ export function topAnswer({ from, to, today, type, ranked }) {
     if (!ranked.length) return textMessage(`ยังไม่มี${type === "income" ? "รายรับ" : "รายจ่าย"}ช่วง ${period}${FOOTER}`);
     const lines = ranked.map((r, i) => `${i + 1}) ${categoryOf(r.category)?.label ?? r.category} ${baht(r.total)} บาท`);
     return textMessage(`${period} ${type === "income" ? "ได้เยอะสุด" : "ใช้เยอะสุด"}\n${lines.join("\n")}${FOOTER}`);
+}
+
+export function allowanceAnswer({ target, daysInMonth, daysLeft, spent, remaining, perDay, dailyTarget }) {
+    const basis = dailyTarget ? `วันละ ${baht(dailyTarget)} × ${daysInMonth} วัน` : "งบที่ตั้งไว้ในเว็บ";
+    const head = `เป้าเดือนนี้ ${baht(target)} บาท (${basis}) ใช้ไปแล้ว ${baht(spent)} บาท`;
+    if (remaining < 0) return textMessage(`${head} เกินเป้าไปแล้ว ${baht(-remaining)} บาท ถ้าจะให้ทั้งเดือนใกล้เป้าที่สุด ควรงดใช้เพิ่มถึงสิ้นเดือน${FOOTER}`);
+    return textMessage(`${head} เหลือ ${baht(remaining)} บาท อีก ${daysLeft} วัน (รวมวันนี้) ใช้ได้วันละ ${baht(perDay)} บาท${FOOTER}`);
 }
 
 export const questionUnavailable = (webUrl) =>

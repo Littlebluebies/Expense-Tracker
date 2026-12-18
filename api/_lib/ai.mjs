@@ -147,6 +147,14 @@ export const QUESTION_FUNCTIONS = [
         },
     },
     { name: "budgetStatus", description: "ดูสถานะงบประมาณของเดือนนี้" },
+    {
+        name: "dailyAllowance",
+        description: "คำนวณว่าตั้งแต่วันนี้ถึงสิ้นเดือนใช้ได้วันละเท่าไหร่ ให้รวมทั้งเดือนไม่เกินเป้า",
+        parameters: {
+            type: "OBJECT",
+            properties: { dailyTarget: { type: "NUMBER", description: "เป้าใช้เงินต่อวันที่ผู้ใช้พูดถึง (บาท) ถ้าไม่ได้พูดให้เว้นไว้", nullable: true } },
+        },
+    },
     { name: "cannotAnswer", description: "ตอบไม่ได้ เช่น คำถามเปรียบเทียบ หรือไม่เกี่ยวกับรายรับ-รายจ่าย" },
 ];
 
@@ -180,6 +188,7 @@ ${CATEGORIES.map((c) => `- ${c.key}: ${c.label}`).join("\n")}
 กติกาเลือกฟังก์ชัน:
 - "สรุป" หรือ "ค่าใช้จ่าย" ของช่วงเวลา = ยอดรวมรายจ่ายของช่วงนั้น (sumTransactions ไม่ระบุหมวด) ยกเว้นถามรายรับ
 - คำถามเกี่ยวกับงบประมาณ -> budgetStatus
+- ถามว่าใช้ได้วันละเท่าไหร่ / งบต่อวัน / ถ้าคุมวันละ X -> dailyAllowance (ใส่ X ใน dailyTarget ถ้ามี)
 - คำถามเปรียบเทียบ หรือไม่เกี่ยวกับรายรับ-รายจ่าย -> cannotAnswer`;
 };
 

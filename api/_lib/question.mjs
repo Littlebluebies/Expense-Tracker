@@ -17,6 +17,8 @@ export function hasQuestionCue(text) {
     return isStrongQuestion(t) || /ไหม|มั้ย/.test(t) || t.endsWith("?") || (t.includes("งบ") && t.includes("เหลือ"));
 }
 
+export const MAX_DAILY_TARGET = 1_000_000;
+
 const round2 = (x) => Math.round(x * 100) / 100;
 
 function validDate(s) {
@@ -31,6 +33,14 @@ export function validateQuestion(call, today) {
         if (!call || typeof call !== "object") return null;
         if (call.name === "budgetStatus") return { name: "budgetStatus" };
         if (call.name === "cannotAnswer") return { name: "cannotAnswer" };
+        if (call.name === "dailyAllowance") {
+            const a = call.args ?? {};
+            if (typeof a !== "object" || Array.isArray(a)) return null;
+            const t = a.dailyTarget;
+            if (t === undefined || t === null) return { name: "dailyAllowance", dailyTarget: null };
+            if (typeof t !== "number" || !Number.isFinite(t) || t <= 0 || t > MAX_DAILY_TARGET) return null;
+            return { name: "dailyAllowance", dailyTarget: t };
+        }
         if (call.name !== "sumTransactions" && call.name !== "topCategories") return null;
         const a = call.args;
         if (!a || typeof a !== "object") return null;
@@ -69,4 +79,15 @@ export function rankCategories(rows, type, n = 3) {
         .map(([category, total]) => ({ category, total: round2(total) }))
         .sort((x, y) => y.total - x.total)
         .slice(0, n);
+}
+
+// คำนวณวงเงินต่อวันจากวันนี้ถึงสิ้นเดือน (today = "YYYY-MM-DD" เวลาไทย) — ไม่มีเป้าเลย (ไม่มี dailyTarget และไม่มีงบ) คืน null
+export function computeAllowance({ today, spent, budget, dailyTarget }) {
+    const [y, m, d] = today.split("-").map(Number);
+    const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const target = dailyTarget ? round2(dailyTarget * daysInMonth) : budget > 0 ? budget : null;
+    if (target === null) return null;
+    const daysLeft = daysInMonth - d + 1;
+    const remaining = round2(target - spent);
+    return { target, daysInMonth, daysLeft, remaining, perDay: remaining > 0 ? Math.floor(remaining / daysLeft) : 0 };
 }
