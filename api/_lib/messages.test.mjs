@@ -227,11 +227,11 @@ test("aiOffMessage links to settings with kind-specific text", () => {
 test("allowanceAnswer: normal, budget-based and overspent", () => {
     const foot = "\n\nตอบจากรายการที่บันทึกไว้ · AI ช่วยแปลคำถาม";
     assert.equal(allowanceAnswer({ target: 6200, daysInMonth: 31, daysLeft: 14, spent: 4445, remaining: 1755, perDay: 125, dailyTarget: 200 }).text,
-        `เป้าเดือนนี้ 6,200 บาท (วันละ 200 × 31 วัน) ใช้ไปแล้ว 4,445 บาท เหลือ 1,755 บาท อีก 14 วัน (รวมวันนี้) ใช้ได้วันละ 125 บาท${foot}`);
+        `เป้าเดือนนี้ 6,200 บาท (วันละ 200 × 31 วัน) ใช้ไปแล้ว 4,445 บาท เหลือ 1,755 บาท อีก 14 วัน (รวมวันนี้)\nใช้ได้วันละ 125 บาท${foot}`);
     assert.equal(allowanceAnswer({ target: 13000, daysInMonth: 31, daysLeft: 14, spent: 4445, remaining: 8555, perDay: 611, dailyTarget: null }).text,
-        `เป้าเดือนนี้ 13,000 บาท (งบที่ตั้งไว้ในเว็บ) ใช้ไปแล้ว 4,445 บาท เหลือ 8,555 บาท อีก 14 วัน (รวมวันนี้) ใช้ได้วันละ 611 บาท${foot}`);
+        `เป้าเดือนนี้ 13,000 บาท (งบที่ตั้งไว้ในเว็บ) ใช้ไปแล้ว 4,445 บาท เหลือ 8,555 บาท อีก 14 วัน (รวมวันนี้)\nใช้ได้วันละ 611 บาท${foot}`);
     const over = allowanceAnswer({ target: 3100, daysInMonth: 31, daysLeft: 14, spent: 4445, remaining: -1345, perDay: 0, dailyTarget: 100 }).text;
-    assert.equal(over, `เป้าเดือนนี้ 3,100 บาท (วันละ 100 × 31 วัน) ใช้ไปแล้ว 4,445 บาท เกินเป้าไปแล้ว 1,345 บาท ถ้าจะให้ทั้งเดือนใกล้เป้าที่สุด ควรงดใช้เพิ่มถึงสิ้นเดือน${foot}`);
+    assert.equal(over, `เป้าเดือนนี้ 3,100 บาท (วันละ 100 × 31 วัน) ใช้ไปแล้ว 4,445 บาท\nเกินเป้าไปแล้ว 1,345 บาท ถ้าจะให้ทั้งเดือนใกล้เป้าที่สุด ควรงดใช้เพิ่มถึงสิ้นเดือน${foot}`);
     assert.ok(!over.includes("-"));
 });
 

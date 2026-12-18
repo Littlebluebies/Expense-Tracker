@@ -290,8 +290,8 @@ export function topAnswer({ from, to, today, type, ranked }) {
 export function allowanceAnswer({ target, daysInMonth, daysLeft, spent, remaining, perDay, dailyTarget }) {
     const basis = dailyTarget ? `วันละ ${baht(dailyTarget)} × ${daysInMonth} วัน` : "งบที่ตั้งไว้ในเว็บ";
     const head = `เป้าเดือนนี้ ${baht(target)} บาท (${basis}) ใช้ไปแล้ว ${baht(spent)} บาท`;
-    if (remaining < 0) return textMessage(`${head} เกินเป้าไปแล้ว ${baht(-remaining)} บาท ถ้าจะให้ทั้งเดือนใกล้เป้าที่สุด ควรงดใช้เพิ่มถึงสิ้นเดือน${FOOTER}`);
-    return textMessage(`${head} เหลือ ${baht(remaining)} บาท อีก ${daysLeft} วัน (รวมวันนี้) ใช้ได้วันละ ${baht(perDay)} บาท${FOOTER}`);
+    if (remaining < 0) return textMessage(`${head}\nเกินเป้าไปแล้ว ${baht(-remaining)} บาท ถ้าจะให้ทั้งเดือนใกล้เป้าที่สุด ควรงดใช้เพิ่มถึงสิ้นเดือน${FOOTER}`);
+    return textMessage(`${head} เหลือ ${baht(remaining)} บาท อีก ${daysLeft} วัน (รวมวันนี้)\nใช้ได้วันละ ${baht(perDay)} บาท${FOOTER}`);
 }
 
 export const questionUnavailable = (webUrl) =>
