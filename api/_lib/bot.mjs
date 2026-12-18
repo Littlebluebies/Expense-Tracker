@@ -2,9 +2,9 @@ import { learnKey, matchCategory, parseMessage } from "./parse.mjs";
 import { decodePostback } from "./postback.mjs";
 import { isCategory, typeOf } from "./categories.mjs";
 import { addDays, bangkokYmd, dayStart, isValidYmd, minuteIndex, monthBounds, monthKey, noonBangkok } from "./thaiDate.mjs";
-import { hasQuestionCue, isStrongQuestion, rankCategories, sumRows, validateQuestion } from "./question.mjs";
+import { computeAllowance, hasQuestionCue, isStrongQuestion, rankCategories, sumRows, validateQuestion } from "./question.mjs";
 import {
-    MSG, aiOffMessage, categoryQuickReply, consentCard, dateCard, errorText, fixItemsQuickReply, helpMessage, limitMessage,
+    MSG, aiOffMessage, allowanceAnswer, categoryQuickReply, consentCard, dateCard, errorText, fixItemsQuickReply, helpMessage, limitMessage,
     monthSummaryMessage, notLinkedMessage, questionScope, questionUnavailable, statusText, sumAnswer, summaryCard, textMessage, topAnswer, welcomeMessage,
 } from "./messages.mjs";
 
@@ -117,6 +117,7 @@ async function answerQuestion(text, ctx) {
     const q = validateQuestion(call, today);
     if (!q) return questionUnavailable(webUrl);
     if (q.name === "budgetStatus") return monthSummary(ctx);
+    if (q.name === "dailyAllowance") return dailyAllowance(ctx, q.dailyTarget);
     if (q.name === "cannotAnswer") return questionScope();
     const rows = await store.listInRange(uid, dayStart(q.from), dayStart(addDays(q.to, 1)));
     if (q.name === "topCategories") {
@@ -179,6 +180,14 @@ async function onImage(event, ctx) {
     if (!r || r.items?.length !== 1) return [textMessage(MSG.imageUnreadable)];
     const personal = await store.getWords(uid);
     return startDraft(event.message.id, { date: r.date, items: applyPersonal(r.items, personal), ignored: null }, "ai", ctx);
+}
+
+async function dailyAllowance({ store, uid, today }, dailyTarget) {
+    const { start, end } = monthBounds(today);
+    const [totals, budget] = await Promise.all([store.monthTotals(uid, start, end), store.getBudget(uid, monthKey(today))]);
+    const spent = totals.expense;
+    const a = computeAllowance({ today, spent, budget, dailyTarget });
+    return a ? allowanceAnswer({ ...a, spent, dailyTarget }) : textMessage(MSG.allowanceNoTarget);
 }
 
 async function monthSummary({ store, uid, today, webUrl }) {

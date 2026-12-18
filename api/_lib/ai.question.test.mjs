@@ -25,7 +25,7 @@ test("returns the functionCall and sends a well-formed request", async () => {
     assert.equal(calls[0].url, GEMINI_URL("m"));
     assert.ok(calls[0].url.includes("m"));
     assert.equal(calls[0].init.headers["x-goog-api-key"], "k");
-    assert.deepEqual(body.tools[0].functionDeclarations.map((f) => f.name), ["sumTransactions", "topCategories", "budgetStatus", "cannotAnswer"]);
+    assert.deepEqual(body.tools[0].functionDeclarations.map((f) => f.name), ["sumTransactions", "topCategories", "budgetStatus", "dailyAllowance", "cannotAnswer"]);
     assert.deepEqual(body.toolConfig, { functionCallingConfig: { mode: "ANY" } });
     assert.equal(body.contents[0].parts[0].text, "วันนี้ใช้เท่าไหร่");
     assert.equal(body.generationConfig?.responseSchema, undefined);
@@ -95,7 +95,7 @@ test("args built from each declaration's required props pass validateQuestion", 
         const args = Object.fromEntries(decl(name).parameters.required.map((k) => [k, sample[k]]));
         assert.notEqual(validateQuestion({ name, args }, "2026-12-01"), null, name);
     }
-    for (const name of ["budgetStatus", "cannotAnswer"]) assert.notEqual(validateQuestion({ name, args: {} }, "2026-12-01"), null, name);
+    for (const name of ["budgetStatus", "dailyAllowance", "cannotAnswer"]) assert.notEqual(validateQuestion({ name, args: {} }, "2026-12-01"), null, name);
 });
 
 test("question prompt has a rule for named months without a year", () => {
@@ -125,4 +125,21 @@ test("prompt maps อาทิตย์ที่แล้ว and เมื่อ
     assert.ok(p.includes("อาทิตย์ก่อน / อาทิตย์ที่แล้ว / สัปดาห์ที่แล้ว (ไม่มีตัวเลข) = 2026-11-23 ถึง 2026-11-29"));
     assert.ok(p.includes("เมื่อวานซืน = 2026-12-02"));
     assert.ok(p.includes("สรุป"));
+});
+
+test("dailyAllowance declaration: optional nullable NUMBER dailyTarget, rule in prompt", () => {
+    const d = QUESTION_FUNCTIONS.find((f) => f.name === "dailyAllowance");
+    assert.deepEqual(d.parameters.properties.dailyTarget.type, "NUMBER");
+    assert.equal(d.parameters.properties.dailyTarget.nullable, true);
+    assert.ok(!d.parameters.required);
+    assert.ok(buildQuestionPrompt("2026-12-01").includes("dailyAllowance"));
+});
+
+test("prompt separates per-day questions from budgetStatus and guides dailyTarget", () => {
+    const p = buildQuestionPrompt("2026-12-18");
+    assert.ok(p.includes("วันละ หรือ ต่อวัน -> dailyAllowance แม้มีคำว่างบ"));
+    assert.ok(p.includes("งบเหลือเท่าไหร่ / ใช้ไปกี่ % ของเดือน (ไม่ใช่ต่อวัน) -> budgetStatus"));
+    assert.ok(p.includes("ไม่เกินวันละ 200 -> dailyTarget 200"));
+    const d = QUESTION_FUNCTIONS.find((f) => f.name === "dailyAllowance");
+    assert.match(d.parameters.properties.dailyTarget.description, /ยอดทั้งเดือนให้เว้นไว้/);
 });

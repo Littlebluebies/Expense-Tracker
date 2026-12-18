@@ -5,7 +5,7 @@ import { isCategory, typeOf } from "./categories.mjs";
 export const MAX_RANGE_DAYS = 366;
 
 // คำถามชัด: ข้อความบันทึกไม่ใช้คำพวกนี้ จึงถือเป็นคำถามแม้มีตัวเลข (เช่น "2 อาทิตย์ที่แล้ว...เท่าไหร่")
-const STRONG_CUE = /เท่าไหร่|เท่าไร|กี่บาท|เยอะสุด|เยอะที่สุด|มากสุด|มากที่สุด/;
+const STRONG_CUE = /เท่าไหร่|เท่าไร|กี่บาท|เยอะสุด|เยอะที่สุด|มากสุด|มากที่สุด|ใช้ได้วันละ|งบต่อวัน/;
 
 // ขึ้นต้นด้วย "สรุป" + ช่วงเวลา/หมวด ("สรุปค่าใช้จ่ายเมื่อวาน") ก็เป็นคำถาม — "สรุป" คำเดียวไปการ์ดเดือนนี้ก่อนถึงตรงนี้
 export const isStrongQuestion = (text) => typeof text === "string" && (STRONG_CUE.test(text) || text.trim().startsWith("สรุป"));
@@ -16,6 +16,8 @@ export function hasQuestionCue(text) {
     const t = text.trim();
     return isStrongQuestion(t) || /ไหม|มั้ย/.test(t) || t.endsWith("?") || (t.includes("งบ") && t.includes("เหลือ"));
 }
+
+export const MAX_DAILY_TARGET = 1_000_000;
 
 const round2 = (x) => Math.round(x * 100) / 100;
 
@@ -31,6 +33,15 @@ export function validateQuestion(call, today) {
         if (!call || typeof call !== "object") return null;
         if (call.name === "budgetStatus") return { name: "budgetStatus" };
         if (call.name === "cannotAnswer") return { name: "cannotAnswer" };
+        if (call.name === "dailyAllowance") {
+            const a = call.args ?? {};
+            if (typeof a !== "object" || Array.isArray(a)) return null;
+            const t = a.dailyTarget;
+            // Gemini บางครั้งเติม 0 ในช่องที่ไม่บังคับ = ผู้ใช้ไม่ได้พูดตัวเลข
+            if (t === undefined || t === null || t === 0) return { name: "dailyAllowance", dailyTarget: null };
+            if (typeof t !== "number" || !Number.isFinite(t) || t <= 0 || t > MAX_DAILY_TARGET) return null;
+            return { name: "dailyAllowance", dailyTarget: t };
+        }
         if (call.name !== "sumTransactions" && call.name !== "topCategories") return null;
         const a = call.args;
         if (!a || typeof a !== "object") return null;
@@ -69,4 +80,15 @@ export function rankCategories(rows, type, n = 3) {
         .map(([category, total]) => ({ category, total: round2(total) }))
         .sort((x, y) => y.total - x.total)
         .slice(0, n);
+}
+
+// คำนวณวงเงินต่อวันจากวันนี้ถึงสิ้นเดือน (today = "YYYY-MM-DD" เวลาไทย) — ไม่มีเป้าเลย (ไม่มี dailyTarget และไม่มีงบ) คืน null
+export function computeAllowance({ today, spent, budget, dailyTarget }) {
+    const [y, m, d] = today.split("-").map(Number);
+    const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const target = dailyTarget ? round2(dailyTarget * daysInMonth) : budget > 0 ? budget : null;
+    if (target === null) return null;
+    const daysLeft = daysInMonth - d + 1;
+    const remaining = round2(target - spent);
+    return { target, daysInMonth, daysLeft, remaining, perDay: remaining > 0 ? Math.floor(remaining / daysLeft) : 0 };
 }

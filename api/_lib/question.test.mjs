@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hasQuestionCue, isStrongQuestion, validateQuestion, sumRows, rankCategories } from "./question.mjs";
+import { computeAllowance, hasQuestionCue, isStrongQuestion, validateQuestion, sumRows, rankCategories } from "./question.mjs";
 import { dayStart, daysBetween } from "./thaiDate.mjs";
 
 const T = "2026-12-01";
@@ -77,4 +77,52 @@ test("isStrongQuestion: a text starting with สรุป is a question", () => 
     for (const q of ["สรุปค่าใช้จ่ายเมื่อวาน", "สรุปค่าใช้จ่ายอาทิตที่แล้ว", "สรุป 2 วันที่แล้ว"])
         assert.equal(isStrongQuestion(q), true, q);
     assert.equal(isStrongQuestion("ค่าสรุปงาน 50"), false);
+});
+
+const da = (args) => validateQuestion({ name: "dailyAllowance", args }, T);
+
+test("validateQuestion dailyAllowance accepts no target and a sane number", () => {
+    assert.deepEqual(da({}), { name: "dailyAllowance", dailyTarget: null });
+    assert.deepEqual(validateQuestion({ name: "dailyAllowance" }, T), { name: "dailyAllowance", dailyTarget: null });
+    assert.deepEqual(da({ dailyTarget: null }), { name: "dailyAllowance", dailyTarget: null });
+    assert.deepEqual(da({ dailyTarget: 200 }), { name: "dailyAllowance", dailyTarget: 200 });
+    assert.deepEqual(da({ dailyTarget: 150.5 }), { name: "dailyAllowance", dailyTarget: 150.5 });
+});
+
+test("validateQuestion dailyAllowance rejects weird dailyTarget without throwing", () => {
+    for (const v of ["200", -50, NaN, Infinity, 1e9, {}, [], true])
+        assert.equal(da({ dailyTarget: v }), null, String(v));
+    assert.equal(validateQuestion({ name: "dailyAllowance", args: "x" }, T), null);
+});
+
+test("computeAllowance: normal month", () => {
+    assert.deepEqual(computeAllowance({ today: "2026-12-18", spent: 4445, budget: 13000, dailyTarget: 200 }),
+        { target: 6200, daysInMonth: 31, daysLeft: 14, remaining: 1755, perDay: 125 });
+    const b = computeAllowance({ today: "2026-12-18", spent: 4445, budget: 13000, dailyTarget: null });
+    assert.deepEqual([b.target, b.remaining, b.perDay], [13000, 8555, 611]);
+});
+
+test("computeAllowance: day 1 and last day", () => {
+    const first = computeAllowance({ today: "2026-12-01", spent: 0, budget: 0, dailyTarget: 100 });
+    assert.deepEqual([first.daysLeft, first.perDay], [31, 100]);
+    const last = computeAllowance({ today: "2026-12-31", spent: 3000, budget: 0, dailyTarget: 100 });
+    assert.deepEqual([last.daysLeft, last.remaining, last.perDay], [1, 100, 100]);
+    assert.equal(computeAllowance({ today: "2026-02-28", spent: 0, budget: 2800, dailyTarget: null }).daysInMonth, 28);
+});
+
+test("computeAllowance: overspent never gives negative perDay; no target gives null", () => {
+    const o = computeAllowance({ today: "2026-12-18", spent: 4445, budget: 0, dailyTarget: 100 });
+    assert.equal(o.remaining, -1345);
+    assert.equal(o.perDay, 0);
+    assert.equal(computeAllowance({ today: "2026-12-18", spent: 100, budget: 0, dailyTarget: null }), null);
+    assert.equal(computeAllowance({ today: "2026-12-18", spent: 100, budget: undefined, dailyTarget: null }), null);
+});
+
+test("validateQuestion dailyAllowance treats dailyTarget 0 as not given", () => {
+    assert.deepEqual(validateQuestion({ name: "dailyAllowance", args: { dailyTarget: 0 } }, "2026-12-18"), { name: "dailyAllowance", dailyTarget: null });
+});
+
+test("isStrongQuestion: daily allowance phrasings without เท่าไหร่", () => {
+    for (const q of ["คุมวันละ 200 ใช้ได้วันละ?", "งบต่อวัน 200", "ใช้ได้วันละกี่"]) assert.equal(isStrongQuestion(q), true, q);
+    assert.equal(isStrongQuestion("ค่าข้าว 50"), false);
 });
