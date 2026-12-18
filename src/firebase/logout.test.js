@@ -3,19 +3,22 @@ import { clearIndexedDbPersistence, terminate, waitForPendingWrites } from "fire
 import { EXPIRED_FLAG, logout } from "./logout";
 
 jest.mock("./config", () => ({ auth: {}, db: {} }));
-jest.mock("firebase/auth", () => ({ signOut: jest.fn(async () => {}) }));
+jest.mock("firebase/auth", () => ({ signOut: jest.fn() }));
 jest.mock("firebase/firestore", () => ({
     waitForPendingWrites: jest.fn(),
-    terminate: jest.fn(async () => {}),
-    clearIndexedDbPersistence: jest.fn(async () => {}),
+    terminate: jest.fn(),
+    clearIndexedDbPersistence: jest.fn(),
 }));
 
 const go = jest.fn();
 
+// CRA ตั้ง resetMocks: true ซึ่งล้าง implementation ก่อนทุกเทสต์ จึงต้องกำหนดค่าใหม่ที่นี่
 beforeEach(() => {
-    jest.clearAllMocks();
     sessionStorage.clear();
+    signOut.mockResolvedValue(undefined);
     waitForPendingWrites.mockResolvedValue(undefined);
+    terminate.mockResolvedValue(undefined);
+    clearIndexedDbPersistence.mockResolvedValue(undefined);
 });
 
 test("synced: signs out, clears the local cache and reloads to /", async () => {
